@@ -1,0 +1,55 @@
+# Auto Scheduler
+
+Desktop app for the Weirdose team to schedule short-form video to Instagram,
+TikTok, Facebook and YouTube through our self-hosted Postiz
+(`https://postiz.weirdose.com`). Built with Tauri v2 (Rust) and React + TypeScript.
+Runs on macOS (Apple Silicon and Intel) and Windows.
+
+Full requirements and the phase plan live in the Obsidian vault (`Auto Scheduler/`).
+
+## What works now (step 2)
+
+- **Groups.** Each group is one set of accounts with its own Postiz API key
+  (stored in the macOS Keychain / Windows Credential Manager) and an optional
+  Postiz customer ID. Data is never combined across groups: every call takes one
+  group, posts for accounts outside the group are dropped, posts can only be
+  created for the group's own accounts, and each group's offline copy is kept in
+  its own folder.
+- **Schedule view.** Week view of scheduled, posted, failed and draft posts,
+  read from Postiz. If the PC running Postiz is off, the last saved copy is
+  shown with a notice.
+- **New post.** Pick accounts, upload a video, caption, time, schedule or
+  draft. TikTok always goes to the TikTok inbox as a draft (team decision).
+  YouTube needs a title (defaults to the caption's first line).
+
+To-Do, Timeline and Analytics are placeholders for later steps.
+
+## How it talks to Postiz
+
+All Postiz calls are made from the Rust side (`src-tauri/src/postiz.rs`) using
+the Postiz Public API: `https://<postiz>/api/public/v1`, with the raw API key in
+the `Authorization` header. Get a key in Postiz under Settings → Public API.
+Postiz limits post creation per hour (the `API_LIMIT` setting on the server), so
+schedule several accounts in one go rather than one at a time.
+
+## Develop
+
+Needs Node 22 and Rust (stable). On Windows also the WebView2 runtime (built in
+on Windows 11); on macOS the Xcode command line tools.
+
+```sh
+npm install
+npm run tauri dev     # run the app
+npm test              # Rust tests (Groups isolation, Postiz payloads)
+npx tsc --noEmit      # type-check the UI
+```
+
+## Builds for the team's Macs
+
+GitHub Actions (`.github/workflows/build.yml`) builds a universal macOS `.dmg`
+and a Windows installer on every push to `main`. Download them from the run's
+Artifacts. Push a tag like `v0.1.0` to get a draft GitHub Release instead.
+
+The Mac build is **not signed yet** (that needs a paid Apple Developer account).
+Until then, on first open: right-click the app → Open → Open. If macOS says the
+app "is damaged", run `xattr -cr "/Applications/Auto Scheduler.app"` once.
