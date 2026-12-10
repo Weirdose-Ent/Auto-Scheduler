@@ -11,7 +11,7 @@ use serde::Serialize;
 use std::collections::BTreeMap;
 use tauri::State;
 
-const SEEN: &str = "accounts-connected.json";
+pub const SEEN: &str = "accounts-connected.json";
 pub const WARN_DAYS: i64 = 7;
 
 /// Days a platform's sign-in lasts before it has to be renewed, if it expires on a fixed clock.
@@ -125,4 +125,10 @@ mod tests {
         assert_eq!(st, vec!["ok", "soon", "expired", "ok", "expired"]);
         assert_eq!(r[1].days_left, Some(6));
     }
+}
+
+/// Accounts whose sign-in has lapsed: statistics must not be pulled for them
+/// until someone reconnects (YouTube's 30-day rule, requirement 11).
+pub fn lapsed_ids(accounts: &[Integration], seen: &BTreeMap<String, DateTime<Utc>>, now: DateTime<Utc>) -> Vec<String> {
+    assess(accounts, seen, now).into_iter().filter(|i| i.status == "expired").map(|i| i.account_id).collect()
 }

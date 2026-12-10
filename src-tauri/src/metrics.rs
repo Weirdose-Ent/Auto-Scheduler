@@ -125,14 +125,20 @@ pub async fn refresh_group(store: &GroupStore, group: &Group, client: &PostizCli
     let posts: Vec<Post> = groups::posts_for_group(posts, &accounts);
     let mut problems = vec![];
     let mut account_replies = vec![];
-    for a in accounts.iter().filter(|a| !a.disabled) {
+    let seen: std::collections::BTreeMap<String, chrono::DateTime<Utc>> =
+        store.read_cache(&group.id, crate::reauth::SEEN).unwrap_or_default();
+    let lapsed = crate::reauth::lapsed_ids(&accounts, &seen, now);
+    for a in accounts.iter().filter(|a| lapsed.contains(&a.id)) {
+        problems.push(format!("{}: sign-in lapsed, reconnect it in Postiz to resume statistics", a.name));
+    }
+    for a in accounts.iter().filter(|a| !a.disabled && !lapsed.contains(&a.id)) {
         match client.account_analytics(&a.id, 30).await {
             Ok(v) => account_replies.push((a.id.clone(), v)),
             Err(e) => problems.push(format!("{}: {e}", a.name)),
         }
     }
     let mut post_replies = vec![];
-    for p in posts.iter().filter(|p| p.state == "PUBLISHED") {
+    for p in posts.iter().filter(|p| p.state == "PUBLISHED" && !lapsed.contains(&p.integration.id)) {
         match client.post_analytics(&p.id, 30).await {
             Ok(v) => post_replies.push((p.id.clone(), v)),
             Err(e) => problems.push(format!("post {}: {e}", p.id)),
