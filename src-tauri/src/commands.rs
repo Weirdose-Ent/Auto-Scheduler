@@ -2,7 +2,8 @@
 
 use crate::groups::{self, Group, GroupStore};
 use crate::postiz::{build_create_body, CreatedPost, Integration, Media, NewPost, Post, PostizClient};
-use chrono::{DateTime, Utc};
+use crate::snapshot;
+use chrono::{DateTime, Duration, Utc};
 use serde::Serialize;
 use tauri::State;
 
@@ -153,4 +154,48 @@ pub async fn upload_media(state: State<'_, AppState>, group_id: String, path: St
         .to_string();
     let bytes = tokio::fs::read(&path).await.map_err(|e| format!("Can't read the file: {e}"))?;
     client.upload(&file_name, bytes).await.map_err(|e| e.to_string())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportResult {
+    pub groups: usize,
+    /// Groups whose schedule came from the saved copy because Postiz was off.
+    pub offline: Vec<String>,
+}
+
+/// Writes the read-only phone site data (one snapshot per group) into `out_dir`.
+/// Covers posts from 14 days ago to 60 days ahead.
+#[tauri::command]
+pub async fn export_phone_site(state: State<'_, AppState>, out_dir: String) -> Result<ExportResult, String> {
+    let out = std::path::PathBuf::from(out_dir);
+    let now = Utc::now();
+    let (start, end) = (now - Duration::days(14), now + Duration::days(60));
+    let mut index = Vec::new();
+    let mut offline = Vec::new();
+    for group in state.store.list() {
+        let fetched = async {
+            let (_, client) = client_for(&state, &group.id)?;
+            let accounts = group_accounts(&state, &group, &client).await?;
+            let posts = client.posts(start, end, group.customer_id.as_deref()).await.map_err(|e| e.to_string())?;
+            Ok::<_, String>((accounts, posts))
+        }
+        .await;
+        let (accounts, posts, fresh) = match fetched {
+            Ok((a, p)) => (a, p, true),
+            Err(_) => (
+                state.store.read_cache::<Vec<Integration>>(&group.id, "accounts.json").unwrap_or_default(),
+                state.store.read_cache::<Vec<Post>>(&group.id, "posts.json").unwrap_or_default(),
+                false,
+            ),
+        };
+        if !fresh {
+            offline.push(group.name.clone());
+        }
+        let snap = snapshot::build(&group, &accounts, &posts, fresh, now);
+        snapshot::write(&out, &snap)?;
+        index.push(snap.group.clone());
+    }
+    snapshot::write_index(&out, &index)?;
+    Ok(ExportResult { groups: index.len(), offline })
 }

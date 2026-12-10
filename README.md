@@ -24,6 +24,11 @@ Full requirements and the phase plan live in the Obsidian vault (`Auto Scheduler
 
 To-Do, Timeline and Analytics are placeholders for later steps.
 
+- **Phone site (view-only).** `mobile/` is a small website for phones that
+  shows each group's schedule, To-Do list, Timeline and analytics without any
+  editing. The desktop app exports the data (Settings → Export phone site data).
+  See `mobile/README.md`.
+
 ## How it talks to Postiz
 
 All Postiz calls are made from the Rust side (`src-tauri/src/postiz.rs`) using

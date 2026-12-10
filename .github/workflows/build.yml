@@ -26,6 +26,7 @@ jobs:
         with: { workspaces: "src-tauri -> target" }
       - run: npm ci
       - run: npx tsc --noEmit
+      - run: npm run mobile:build
       - run: cargo test --manifest-path src-tauri/Cargo.toml
 
   build:

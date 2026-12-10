@@ -48,6 +48,8 @@ export const api = {
     invoke<Cached<Post[]>>("list_posts", { groupId, start: start.toISOString(), end: end.toISOString() }),
   createPost: (groupId: string, post: NewPost) => invoke<unknown>("create_post", { groupId, post }),
   deletePost: (groupId: string, postId: string) => invoke<void>("delete_post", { groupId, postId }),
+  exportPhoneSite: (outDir: string) =>
+    invoke<{ groups: number; offline: string[] }>("export_phone_site", { outDir }),
   uploadMedia: (groupId: string, path: string) => invoke<Media>("upload_media", { groupId, path }),
 };
 

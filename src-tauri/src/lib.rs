@@ -1,6 +1,7 @@
 mod commands;
 mod groups;
 mod postiz;
+mod snapshot;
 
 use tauri::Manager;
 
@@ -25,6 +26,7 @@ pub fn run() {
             commands::create_post,
             commands::delete_post,
             commands::upload_media,
+            commands::export_phone_site,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
