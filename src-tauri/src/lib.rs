@@ -23,7 +23,7 @@ fn show_main(app: &AppHandle) {
 fn start_calendar_sync(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         loop {
-            tokio::time::sleep(std::time::Duration::from_secs(5 * 60)).await;
+            tokio::time::sleep(std::time::Duration::from_secs(60)).await;
             let state = app.state::<commands::AppState>();
             let mut changed = false;
             for g in state.store.list() {

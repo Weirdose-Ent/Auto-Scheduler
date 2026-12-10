@@ -1,7 +1,7 @@
 # Shared To-Do list and Timeline (Radicale)
 
 The app keeps each group's To-Dos and Timeline on the computer. Once a group has a
-calendar address, they also sync every 5 minutes (and a moment after each edit) with a
+calendar address, they also sync every minute (and a moment after each edit) with a
 Radicale server, so every install of the app sees the same list. The same calendars
 show up in Apple Calendar and Apple Reminders.
 
