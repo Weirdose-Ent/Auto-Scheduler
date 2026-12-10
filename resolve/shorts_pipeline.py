@@ -139,10 +139,14 @@ def wait_for(get_status, label: str, timeout_s: int) -> dict:
             log(f"  {label}: {state}{'' if pct is None else f' {pct}%'}")
             last = state
         if state in ("Complete", "Completed"):
-            return st
-        if state in ("Failed", "Cancelled", "Canceled", "Error"):
+            # A "Complete" left over from the previous clip can show up before the
+            # new job starts, so only trust it once the job was seen running, or
+            # after a few seconds with nothing else reported.
+            if seen_running or time.time() - start > 8:
+                return st
+        elif state in ("Failed", "Cancelled", "Canceled", "Error"):
             raise RuntimeError(f"{label} {state.lower()}: {st}")
-        if state:
+        elif state and state != "Inactive":
             seen_running = True
         elif seen_running:
             # Status went empty after running: Resolve has finished and cleared it.
