@@ -5,6 +5,7 @@ mod metrics;
 mod planner;
 mod postiz;
 mod reauth;
+mod reminders;
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -43,6 +44,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
@@ -53,6 +55,7 @@ pub fn run() {
             app.manage(commands::AppState { store: groups::GroupStore::new(root) });
             metrics::start_background_refresh(app.handle().clone());
             start_calendar_sync(app.handle().clone());
+            reminders::start(app.handle().clone());
 
             // Menu bar (macOS) / system tray (Windows) icon: one click opens the app.
             let open = MenuItem::with_id(app, "open", "Open Auto Scheduler", true, None::<&str>)?;

@@ -132,6 +132,28 @@ export default function Settings({
         </div>
       </header>
 
+      {groups.length === 0 && (
+        <div className="welcome">
+          <h2>Welcome to Auto Scheduler</h2>
+          <p>Three quick steps, about five minutes:</p>
+          <ol>
+            <li>
+              <strong>Add your first group</strong> below: give it a name, keep the Postiz address, and paste the API key
+              from Postiz → Settings → Public API. Ask Leon if you don't have one.
+            </li>
+            <li>
+              <strong>Shared To-Do list and Timeline:</strong> fill in the calendar address{" "}
+              <code>https://cal.weirdose.com/team</code> with the login Leon gave you, so you see the same list as the team.
+            </li>
+            <li>
+              <strong>This computer:</strong> turn on "Open at login" and the keyboard shortcut if you want the app one keypress
+              away.
+            </li>
+          </ol>
+          <p className="note">Keys and passwords are kept in this computer's Keychain / Credential Manager, never in a file.</p>
+        </div>
+      )}
+
       <ThisComputer />
 
       <h2 className="section-title">Groups</h2>

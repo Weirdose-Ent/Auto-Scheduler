@@ -169,3 +169,14 @@ table.data tr:last-child td { border-bottom: none; }
 .reauth { display: grid; gap: 4px; }
 
 .warn-text { color: var(--warn); }
+.welcome {
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  padding: 16px 20px;
+  margin-bottom: 20px;
+  background: var(--surface);
+}
+.welcome h2 { margin: 0 0 6px; }
+.welcome ol { margin: 8px 0; padding-left: 20px; line-height: 1.55; }
+.welcome code { font-size: 0.9em; }

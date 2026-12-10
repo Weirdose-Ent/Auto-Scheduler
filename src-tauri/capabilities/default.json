@@ -15,6 +15,7 @@
     "autostart:allow-enable",
     "autostart:allow-disable",
     "autostart:allow-is-enabled",
-    "dialog:allow-save"
+    "dialog:allow-save",
+    "notification:default"
   ]
 }
