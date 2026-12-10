@@ -52,7 +52,7 @@ function ThisComputer() {
 
 const DEFAULT_SERVER = "https://postiz.weirdose.com";
 const DEFAULT_CALENDAR = "https://cal.weirdose.com/team";
-const blank: Group = { id: "", name: "", server: DEFAULT_SERVER, customerId: "", calendarUrl: "", calendarUser: "", calendarPrefix: null };
+const blank: Group = { id: "", name: "", server: DEFAULT_SERVER, customerId: "", calendarUrl: DEFAULT_CALENDAR, calendarUser: "", calendarPrefix: null };
 
 export default function Settings({
   groups,
@@ -86,7 +86,7 @@ export default function Settings({
   }, [editing.id]);
 
   function edit(g: Group) {
-    setEditing({ ...g, customerId: g.customerId ?? "", calendarUrl: g.calendarUrl ?? "", calendarUser: g.calendarUser ?? "" });
+    setEditing({ ...g, customerId: g.customerId ?? "", calendarUrl: g.calendarUrl || DEFAULT_CALENDAR, calendarUser: g.calendarUser ?? "" });
     setApiKey("");
     setCalPass("");
     setMsg(null);
@@ -95,8 +95,10 @@ export default function Settings({
   async function save() {
     setMsg(null);
     try {
-      const saved = await api.saveGroup(editing, apiKey || undefined, calPass || undefined);
-      setEditing({ ...saved, customerId: saved.customerId ?? "", calendarUrl: saved.calendarUrl ?? "", calendarUser: saved.calendarUser ?? "" });
+      // The calendar address only counts once a login is filled in; otherwise the lists stay on this computer.
+      const toSave = editing.calendarUser?.trim() ? editing : { ...editing, calendarUrl: "" };
+      const saved = await api.saveGroup(toSave, apiKey || undefined, calPass || undefined);
+      setEditing({ ...saved, customerId: saved.customerId ?? "", calendarUrl: saved.calendarUrl || DEFAULT_CALENDAR, calendarUser: saved.calendarUser ?? "" });
       setApiKey("");
       setCalPass("");
       setMsg({ kind: "ok", text: "Saved." });
@@ -142,8 +144,8 @@ export default function Settings({
               from Postiz → Settings → Public API. Ask Leon if you don't have one.
             </li>
             <li>
-              <strong>Shared To-Do list and Timeline:</strong> fill in the calendar address{" "}
-              <code>https://cal.weirdose.com/team</code> with the login Leon gave you, so you see the same list as the team.
+              <strong>Shared To-Do list and Timeline:</strong> the address <code>https://cal.weirdose.com/team</code> is
+              already filled in. Add the username and password Leon gave you, so you see the same list as the team.
             </li>
             <li>
               <strong>This computer:</strong> turn on "Open at login" and the keyboard shortcut if you want the app one keypress
@@ -200,7 +202,7 @@ export default function Settings({
           <fieldset className="platform">
             <legend>Shared To-Do list and Timeline (Radicale)</legend>
             <p className="note">
-              Leave blank to keep To-Dos and the Timeline on this computer only. Each person uses their own Radicale login.
+              Fill in your Radicale login to share To-Dos and the Timeline with the team. Leave the username blank to keep them on this computer only.
             </p>
             <label className="field">
               <span>Calendar address</span>
