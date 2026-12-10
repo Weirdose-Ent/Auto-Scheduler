@@ -39,6 +39,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 from captions import Caption, build_captions, frames_to_timecode, to_srt  # noqa: E402
+from faces import choose_layout, count_faces  # noqa: E402
 
 VIDEO_EXTS = {".mp4", ".mov", ".mxf", ".mkv", ".avi", ".m4v", ".braw", ".mts"}
 TEXT_CLIP_LEN = 125  # frames per Text+ title on the helper timeline (Resolve's default)
@@ -281,13 +282,23 @@ class Pipeline:
         rec["timeline"] = tl_name
         tl_fps = float(tl.GetSetting("timelineFrameRate") or self.fps)
 
-        # 1. Smart Reframe
+        # 1. Layout: follow the speaker (Smart Reframe) or, with two or more
+        #    people in frame, show the whole shot over a blurred copy ("wide").
         vertical = h >= w and w > 0
+        layout = self.args.layout
+        if layout == "auto":
+            counts = None if vertical or self.args.no_reframe else count_faces(path)
+            rec["faces"] = counts
+            layout = choose_layout(counts)
         if self.args.no_reframe:
             rec["reframe"] = "skipped (--no-reframe)"
         elif vertical:
             rec["reframe"] = "skipped (already vertical)"
             log("  Already vertical, no reframe needed.")
+        elif layout == "wide":
+            self.make_wide(tl, mpi, w, h)
+            rec["reframe"] = "wide (whole shot over blurred background)"
+            log("  Wide layout (two or more people in frame).")
         else:
             for item in tl.GetItemListInTrack("video", 1) or []:
                 if not item.SmartReframe():
@@ -316,6 +327,39 @@ class Pipeline:
             rec["output"] = self.render(tl, name)
             rec["status"] = "rendered"
         return rec
+
+    def make_wide(self, tl, mpi, src_w: int, src_h: int) -> None:
+        """Whole frame across the width, over a blurred, cropped copy of itself."""
+        base = (tl.GetItemListInTrack("video", 1) or [None])[0]
+        if not base:
+            raise RuntimeError("No clip on the timeline to lay out.")
+        tl.AddTrack("video")
+        top_track = tl.GetTrackCount("video")
+        placed = self.media_pool.AppendToTimeline([{
+            "mediaPoolItem": mpi,
+            "startFrame": int(base.GetLeftOffset()),
+            "endFrame": int(base.GetLeftOffset() + base.GetDuration()),
+            "trackIndex": top_track,
+            "recordFrame": int(base.GetStart()),
+            "mediaType": 1,
+        }]) or []
+        if not placed:
+            raise RuntimeError("Could not add the foreground copy for the wide layout.")
+        # With 'scale to crop' the clip fills the frame height; shrink it to fit the width.
+        filled_width = self.args.height * src_w / src_h
+        zoom = self.args.width / filled_width
+        placed[0].SetProperty("ZoomX", zoom)
+        placed[0].SetProperty("ZoomY", zoom)
+        # Blur the background copy with a Fusion Blur node.
+        comp = base.AddFusionComp()
+        media_in, media_out = comp.FindTool("MediaIn1"), comp.FindTool("MediaOut1")
+        if comp and media_in and media_out:
+            blur = comp.AddTool("Blur", -32768, -32768)
+            blur.SetInput("XBlurSize", float(self.args.blur))
+            blur.Input = media_in.Output
+            media_out.Input = blur.Output
+        else:
+            log("  Warning: couldn't blur the background; it stays sharp.")
 
     def add_captions(self, tl, tl_fps: float) -> list[Caption]:
         style = self.style
@@ -518,6 +562,11 @@ def parse_args(argv=None):
     ap.add_argument("--width", type=int, default=1080)
     ap.add_argument("--height", type=int, default=1920)
     ap.add_argument("--fps", type=float, help="Timeline frame rate (default: the first clip's).")
+    ap.add_argument("--layout", choices=["auto", "follow", "wide"], default="auto",
+                    help="follow = Smart Reframe on the speaker; wide = whole shot over a blurred "
+                         "background (for two or more people); auto = wide when most sampled frames "
+                         "show 2+ faces (needs opencv-python<5, otherwise follow).")
+    ap.add_argument("--blur", type=float, default=40, help="Background blur for the wide layout.")
     ap.add_argument("--no-reframe", action="store_true", help="Skip Smart Reframe (plain centre crop).")
     ap.add_argument("--no-captions", action="store_true")
     ap.add_argument("--no-render", action="store_true", help="Stop before rendering, to check things in Resolve.")

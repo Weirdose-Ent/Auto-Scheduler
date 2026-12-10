@@ -33,6 +33,18 @@ so nothing in existing projects is touched. For each clip you get:
 - `<name>.srt`: the captions as text, handy for platforms that take a caption file
 - `report.json`: one entry per clip (status, output, srt, errors) for the desktop app
 
+**Two or more people in frame.** `--layout` picks how each clip goes to 9:16:
+
+- `follow`: Smart Reframe follows the main subject (one speaker).
+- `wide`: the whole shot across the width, over a blurred copy of itself, so nobody is cut out.
+- `auto` (default): counts faces on 9 frames and uses `wide` when most of them show two or
+  more, otherwise `follow`. Counting needs OpenCV 4 (`py -3 -m pip install "opencv-python<5"`).
+  Without it, `auto` behaves like `follow`. The face detector only sees faces turned towards
+  the camera, so profile shots stay on `follow`; use `--layout wide` for those.
+
+If no face is found, Smart Reframe still tracks the main subject and otherwise holds the
+centre, which is the fallback.
+
 Useful options: `--render-preset "Shorts 30M"` (start from one of your Resolve render
 presets), `--no-render` (stop so you can check the timeline in Resolve first),
 `--no-reframe`, `--no-captions`, `--language auto`. `--help` lists them all.
@@ -44,6 +56,7 @@ presets), `--no-render` (stop so you can check the timeline in Resolve first),
 | Open Resolve | `DaVinciResolveScript.scriptapp("Resolve")`; if that fails the script starts Resolve and waits for it |
 | 9:16 timeline | project `timelineResolutionWidth/Height` = 1080×1920, `timelineInputResMismatchBehavior` = `scaleToCrop` |
 | Face tracking | `TimelineItem.SmartReframe()`, then `Project.GetSmartReframeStatus()` until Complete. Clips that are already vertical are skipped |
+| Wide layout | a second copy on a new track, zoomed to fit the width (`SetProperty("ZoomX"/"ZoomY")`); the bottom copy gets a Fusion Blur node (`AddFusionComp`) |
 | Transcription | `Timeline.CreateSubtitlesFromAudio()` with the style's characters per line; non-speech tags like `(music)` are dropped |
 | Styled captions | Each subtitle block is split into words (time shared by word length) and grouped by `words_per_caption`. One Text+ per caption is made on a helper timeline, then cut into the short on a new video track with `MediaPool.AppendToTimeline` (the API can't trim titles directly) |
 | Render | `LoadRenderPreset` or H.264 MP4, `SetRenderSettings`, `AddRenderJob`, `StartRendering` |
