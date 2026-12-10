@@ -164,6 +164,7 @@ mod tests {
             id: id.into(), content: String::new(), publish_date: String::new(), release_url: None,
             state: "QUEUE".into(), error: None,
             integration: PostIntegration { id: acct.into(), provider_identifier: None, name: None, picture: None },
+            settings: serde_json::Value::Null, image: serde_json::Value::Null,
         }
     }
 

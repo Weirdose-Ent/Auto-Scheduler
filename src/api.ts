@@ -24,7 +24,27 @@ export type Post = {
   integration: { id: string; providerIdentifier?: string; name?: string; picture?: string };
 };
 
-export type Media = { id: string; path: string };
+export type Media = { id: string; path: string; thumbnailTimestamp?: number };
+
+export type PlatformOptions = {
+  youtubePrivacy?: "public" | "unlisted" | "private";
+  youtubeMadeForKids?: boolean;
+  youtubeTags?: string[];
+  youtubeThumbnail?: Media | null;
+  tiktokPrivacy?: "PUBLIC_TO_EVERYONE" | "MUTUAL_FOLLOW_FRIENDS" | "FOLLOWER_OF_CREATOR" | "SELF_ONLY";
+  tiktokAllowComments?: boolean;
+  tiktokAllowDuet?: boolean;
+  tiktokAllowStitch?: boolean;
+  instagramPostType?: "post" | "story";
+  instagramCollaborators?: string[];
+  coverSeconds?: number | null;
+};
+
+export type AnalyticsSeries = {
+  label: string;
+  data: { total: string | number; date: string }[];
+  percentageChange?: number;
+};
 
 export type NewPost = {
   integrationIds: string[];
@@ -33,6 +53,7 @@ export type NewPost = {
   date: string;
   media: Media[];
   title?: string;
+  options?: PlatformOptions;
 };
 
 export type Cached<T> = { data: T; offline: boolean; error?: string | null };
@@ -49,6 +70,13 @@ export const api = {
   createPost: (groupId: string, post: NewPost) => invoke<unknown>("create_post", { groupId, post }),
   deletePost: (groupId: string, postId: string) => invoke<void>("delete_post", { groupId, postId }),
   uploadMedia: (groupId: string, path: string) => invoke<Media>("upload_media", { groupId, path }),
+  retryPost: (groupId: string, postId: string, when?: Date) =>
+    invoke<unknown>("retry_post", { groupId, postId, when: when?.toISOString() ?? null }),
+  retriedPosts: (groupId: string) => invoke<string[]>("retried_posts", { groupId }),
+  accountAnalytics: (groupId: string, accountId: string, days: number) =>
+    invoke<Cached<AnalyticsSeries[] | null>>("account_analytics", { groupId, accountId, days }),
+  postAnalytics: (groupId: string, postId: string, days: number) =>
+    invoke<AnalyticsSeries[] | null>("post_analytics", { groupId, postId, days }),
 };
 
 export const PLATFORM_LABEL: Record<string, string> = {

@@ -25,6 +25,10 @@ pub fn run() {
             commands::create_post,
             commands::delete_post,
             commands::upload_media,
+            commands::retry_post,
+            commands::retried_posts,
+            commands::account_analytics,
+            commands::post_analytics,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -1,7 +1,8 @@
 //! Tauri commands the UI calls. Every data command takes exactly one group id.
 
 use crate::groups::{self, Group, GroupStore};
-use crate::postiz::{build_create_body, CreatedPost, Integration, Media, NewPost, Post, PostizClient};
+use crate::postiz::{build_create_body, build_retry_body, CreatedPost, Integration, Media, NewPost, Post, PostizClient};
+use serde_json::Value;
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use tauri::State;
@@ -123,6 +124,7 @@ pub async fn create_post(state: State<'_, AppState>, group_id: String, post: New
     if post.content.trim().is_empty() && post.media.is_empty() {
         return Err("Add a caption or a video".into());
     }
+    post.options.validate()?;
     if post.mode == "schedule" && post.date < Utc::now() {
         return Err("That time is in the past".into());
     }
@@ -134,12 +136,9 @@ pub async fn create_post(state: State<'_, AppState>, group_id: String, post: New
 
 #[tauri::command]
 pub async fn delete_post(state: State<'_, AppState>, group_id: String, post_id: String) -> Result<(), String> {
-    let (group, client) = client_for(&state, &group_id)?;
+    let (_, client) = client_for(&state, &group_id)?;
     // Only delete a post we can see inside this group.
-    let cached: Vec<Post> = state.store.read_cache(&group.id, "posts.json").unwrap_or_default();
-    if !cached.iter().any(|p| p.id == post_id) {
-        return Err("That post isn't part of this group".into());
-    }
+    cached_post(&state, &group_id, &post_id)?;
     client.delete_post(&post_id).await.map_err(|e| e.to_string())
 }
 
@@ -153,4 +152,91 @@ pub async fn upload_media(state: State<'_, AppState>, group_id: String, path: St
         .to_string();
     let bytes = tokio::fs::read(&path).await.map_err(|e| format!("Can't read the file: {e}"))?;
     client.upload(&file_name, bytes).await.map_err(|e| e.to_string())
+}
+
+/// A post this group can see, from the last loaded schedule.
+fn cached_post(state: &AppState, group_id: &str, post_id: &str) -> Result<Post, String> {
+    let cached: Vec<Post> = state.store.read_cache(group_id, "posts.json").unwrap_or_default();
+    cached
+        .into_iter()
+        .find(|p| p.id == post_id)
+        .ok_or_else(|| "That post isn't part of this group".to_string())
+}
+
+/// Re-sends a failed post (same account, caption, media and settings) now, or
+/// at `when`. The failed post is kept so its error stays visible; it is marked
+/// as retried on this computer.
+#[tauri::command]
+pub async fn retry_post(
+    state: State<'_, AppState>,
+    group_id: String,
+    post_id: String,
+    when: Option<DateTime<Utc>>,
+) -> Result<Vec<CreatedPost>, String> {
+    let (group, client) = client_for(&state, &group_id)?;
+    let post = cached_post(&state, &group_id, &post_id)?;
+    if post.state != "ERROR" {
+        return Err("Only failed posts can be retried".into());
+    }
+    if when.is_some_and(|w| w < Utc::now()) {
+        return Err("That time is in the past".into());
+    }
+    let accounts = group_accounts(&state, &group, &client).await?;
+    let account = groups::owned_integrations(&[post.integration.id.clone()], &accounts)?.remove(0);
+    let created = client
+        .create_post(&build_retry_body(&post, &account, when))
+        .await
+        .map_err(|e| e.to_string())?;
+    let mut retried: Vec<String> = state.store.read_cache(&group_id, "retried.json").unwrap_or_default();
+    retried.push(post_id);
+    state.store.write_cache(&group_id, "retried.json", &retried)?;
+    Ok(created)
+}
+
+#[tauri::command]
+pub fn retried_posts(state: State<AppState>, group_id: String) -> Vec<String> {
+    state.store.read_cache(&group_id, "retried.json").unwrap_or_default()
+}
+
+fn check_days(days: u32) -> Result<u32, String> {
+    if (1..=365).contains(&days) { Ok(days) } else { Err("Pick between 1 and 365 days".into()) }
+}
+
+/// Account-level analytics for one account in the group (cached per group for offline use).
+#[tauri::command]
+pub async fn account_analytics(
+    state: State<'_, AppState>,
+    group_id: String,
+    account_id: String,
+    days: u32,
+) -> Result<Cached<Value>, String> {
+    let days = check_days(days)?;
+    let (group, client) = client_for(&state, &group_id)?;
+    let cache_name = format!("analytics-{}-{}.json", account_id.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>(), days);
+    let fetched = async {
+        let accounts = group_accounts(&state, &group, &client).await?;
+        groups::owned_integrations(&[account_id.clone()], &accounts)?;
+        client.account_analytics(&account_id, days).await.map_err(|e| e.to_string())
+    }
+    .await;
+    match fetched {
+        Ok(data) => {
+            state.store.write_cache(&group_id, &cache_name, &data)?;
+            Ok(Cached { data, offline: false, error: None })
+        }
+        Err(e) => Ok(Cached {
+            data: state.store.read_cache(&group_id, &cache_name).unwrap_or(Value::Null),
+            offline: true,
+            error: Some(e),
+        }),
+    }
+}
+
+/// Post-level analytics for a post in the group's schedule.
+#[tauri::command]
+pub async fn post_analytics(state: State<'_, AppState>, group_id: String, post_id: String, days: u32) -> Result<Value, String> {
+    let days = check_days(days)?;
+    let (_, client) = client_for(&state, &group_id)?;
+    cached_post(&state, &group_id, &post_id)?;
+    client.post_analytics(&post_id, days).await.map_err(|e| e.to_string())
 }

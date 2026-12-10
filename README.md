@@ -22,7 +22,16 @@ Full requirements and the phase plan live in the Obsidian vault (`Auto Scheduler
   draft. TikTok always goes to the TikTok inbox as a draft (team decision).
   YouTube needs a title (defaults to the caption's first line).
 
-To-Do, Timeline and Analytics are placeholders for later steps.
+- **Platform options.** YouTube title, visibility, tags, made-for-kids and
+  thumbnail; TikTok who-can-view, comments, duet, stitch; Instagram Reel/post or
+  Story and collaborators; a cover frame for Instagram and TikTok videos.
+- **Retry failed posts.** A failed post gets a Retry button that sends the same
+  caption, video and settings to that account again straight away. The failed
+  post stays so its error remains visible, marked "Retried".
+- **Analytics.** Per-account numbers from Postiz for 7, 30 or 90 days, with the
+  change against the previous period. Kept per group for offline viewing.
+
+To-Do and Timeline are placeholders for later steps (they wait on the sync decision).
 
 ## How it talks to Postiz
 

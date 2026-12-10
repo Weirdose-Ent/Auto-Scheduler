@@ -64,6 +64,23 @@ pub struct Post {
     #[serde(default)]
     pub error: Option<String>,
     pub integration: PostIntegration,
+    /// Platform settings as stored in Postiz (shape depends on the platform).
+    #[serde(default, skip_serializing_if = "Value::is_null")]
+    pub settings: Value,
+    /// Attached media; Postiz may send this as an array or a JSON string.
+    #[serde(default, skip_serializing_if = "Value::is_null")]
+    pub image: Value,
+}
+
+impl Post {
+    /// Media attached to the post, whatever form Postiz returned it in.
+    pub fn media(&self) -> Vec<Media> {
+        let v = match &self.image {
+            Value::String(s) => serde_json::from_str(s).unwrap_or(Value::Null),
+            other => other.clone(),
+        };
+        serde_json::from_value(v).unwrap_or_default()
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -71,11 +88,62 @@ struct PostsResponse {
     posts: Vec<Post>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
 pub struct Media {
     pub id: String,
     pub path: String,
+    /// Cover frame for a video, in ms (Instagram and TikTok).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thumbnail_timestamp: Option<u64>,
 }
+
+/// Per-platform choices from the "New post" form. Anything left out uses the
+/// team default. TikTok always goes as an inbox draft (team decision), so its
+/// posting method is not an option.
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PlatformOptions {
+    /// public | unlisted | private
+    pub youtube_privacy: Option<String>,
+    pub youtube_made_for_kids: bool,
+    pub youtube_tags: Vec<String>,
+    pub youtube_thumbnail: Option<Media>,
+    /// PUBLIC_TO_EVERYONE | MUTUAL_FOLLOW_FRIENDS | FOLLOWER_OF_CREATOR | SELF_ONLY
+    pub tiktok_privacy: Option<String>,
+    pub tiktok_allow_comments: Option<bool>,
+    pub tiktok_allow_duet: bool,
+    pub tiktok_allow_stitch: bool,
+    /// post | story (a video "post" goes out as a Reel)
+    pub instagram_post_type: Option<String>,
+    pub instagram_collaborators: Vec<String>,
+    /// Cover frame for the video, in seconds from the start.
+    pub cover_seconds: Option<f64>,
+}
+
+fn pick<'a>(value: &'a Option<String>, allowed: &[&'a str], default: &'a str) -> Result<&'a str, String> {
+    match value.as_deref() {
+        None | Some("") => Ok(default),
+        Some(v) if allowed.contains(&v) => Ok(v),
+        Some(v) => Err(format!("\"{v}\" isn't a valid choice")),
+    }
+}
+
+impl PlatformOptions {
+    pub fn validate(&self) -> Result<(), String> {
+        pick(&self.youtube_privacy, &["public", "unlisted", "private"], "public")?;
+        pick(&self.tiktok_privacy, &TIKTOK_PRIVACY, "PUBLIC_TO_EVERYONE")?;
+        pick(&self.instagram_post_type, &["post", "story"], "post")?;
+        if let Some(c) = self.cover_seconds {
+            if !(0.0..=3600.0).contains(&c) {
+                return Err("Cover frame must be within the video".into());
+            }
+        }
+        Ok(())
+    }
+}
+
+const TIKTOK_PRIVACY: [&str; 4] = ["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "SELF_ONLY"];
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -98,28 +166,68 @@ pub struct NewPost {
     /// Used for YouTube (required there) and as the TikTok title.
     #[serde(default)]
     pub title: Option<String>,
+    #[serde(default)]
+    pub options: PlatformOptions,
 }
 
-/// Default per-platform settings for short-form video. TikTok always goes as
-/// an inbox draft (UPLOAD) per the team's decision; the owner finishes it in TikTok.
-pub fn default_settings(identifier: &str, title: Option<&str>, content: &str) -> Value {
+/// Per-platform settings for short-form video. TikTok always goes as an inbox
+/// draft (UPLOAD) per the team's decision; the owner finishes it in TikTok.
+/// Call `PlatformOptions::validate` first; invalid choices fall back to defaults here.
+pub fn platform_settings(identifier: &str, title: Option<&str>, content: &str, o: &PlatformOptions) -> Value {
     let fallback_title: String = content.lines().next().unwrap_or("").chars().take(100).collect();
     let title = title.filter(|t| !t.trim().is_empty()).map(str::to_string).unwrap_or(fallback_title);
     match identifier {
-        "instagram" | "instagram-standalone" => json!({ "__type": identifier, "post_type": "post" }),
+        "instagram" | "instagram-standalone" => {
+            let mut v = json!({
+                "__type": identifier,
+                "post_type": pick(&o.instagram_post_type, &["post", "story"], "post").unwrap_or("post"),
+            });
+            let collabs: Vec<Value> = o
+                .instagram_collaborators
+                .iter()
+                .map(|c| c.trim().trim_start_matches('@'))
+                .filter(|c| !c.is_empty())
+                .map(|c| json!({ "label": c }))
+                .collect();
+            if !collabs.is_empty() {
+                v["collaborators"] = Value::Array(collabs);
+            }
+            v
+        }
         "facebook" => json!({ "__type": "facebook" }),
         "youtube" => {
             let mut t: String = title.chars().take(100).collect();
             if t.chars().count() < 2 {
                 t = "Short".into();
             }
-            json!({ "__type": "youtube", "title": t, "type": "public", "selfDeclaredMadeForKids": "no" })
+            let mut v = json!({
+                "__type": "youtube",
+                "title": t,
+                "type": pick(&o.youtube_privacy, &["public", "unlisted", "private"], "public").unwrap_or("public"),
+                "selfDeclaredMadeForKids": if o.youtube_made_for_kids { "yes" } else { "no" },
+            });
+            let tags: Vec<Value> = o
+                .youtube_tags
+                .iter()
+                .map(|t| t.trim())
+                .filter(|t| !t.is_empty())
+                .map(|t| json!({ "value": t, "label": t }))
+                .collect();
+            if !tags.is_empty() {
+                v["tags"] = Value::Array(tags);
+            }
+            if let Some(th) = &o.youtube_thumbnail {
+                v["thumbnail"] = json!({ "id": th.id, "path": th.path });
+            }
+            v
         }
         "tiktok" => json!({
             "__type": "tiktok",
             "title": title.chars().take(90).collect::<String>(),
-            "privacy_level": "PUBLIC_TO_EVERYONE",
-            "duet": false, "stitch": false, "comment": true,
+            "privacy_level": pick(&o.tiktok_privacy, &TIKTOK_PRIVACY, "PUBLIC_TO_EVERYONE").unwrap_or("PUBLIC_TO_EVERYONE"),
+            "duet": o.tiktok_allow_duet,
+            "stitch": o.tiktok_allow_stitch,
+            "comment": o.tiktok_allow_comments.unwrap_or(true),
             "autoAddMusic": "no",
             "brand_content_toggle": false, "brand_organic_toggle": false,
             "content_posting_method": "UPLOAD"
@@ -128,16 +236,33 @@ pub fn default_settings(identifier: &str, title: Option<&str>, content: &str) ->
     }
 }
 
+/// Defaults only (used by tests and when retrying a post with no stored settings).
+pub fn default_settings(identifier: &str, title: Option<&str>, content: &str) -> Value {
+    platform_settings(identifier, title, content, &PlatformOptions::default())
+}
+
 /// Builds the POST /posts body. `integrations` must already be checked to
 /// belong to the active group.
 pub fn build_create_body(new_post: &NewPost, integrations: &[Integration]) -> Value {
+    let cover_ms = new_post.options.cover_seconds.map(|s| (s * 1000.0).round() as u64);
+    let media: Vec<Media> = new_post
+        .media
+        .iter()
+        .cloned()
+        .map(|mut m| {
+            if cover_ms.is_some() {
+                m.thumbnail_timestamp = cover_ms;
+            }
+            m
+        })
+        .collect();
     let posts: Vec<Value> = integrations
         .iter()
         .map(|i| {
             json!({
                 "integration": { "id": i.id },
-                "value": [{ "content": new_post.content, "image": new_post.media }],
-                "settings": default_settings(&i.identifier, new_post.title.as_deref(), &new_post.content),
+                "value": [{ "content": new_post.content, "image": media }],
+                "settings": platform_settings(&i.identifier, new_post.title.as_deref(), &new_post.content, &new_post.options),
             })
         })
         .collect();
@@ -147,6 +272,32 @@ pub fn build_create_body(new_post: &NewPost, integrations: &[Integration]) -> Va
         "shortLink": false,
         "tags": [],
         "posts": posts,
+    })
+}
+
+/// Body for re-sending a failed post: same account, caption, media and
+/// settings, published now or at `when`.
+pub fn build_retry_body(post: &Post, account: &Integration, when: Option<DateTime<Utc>>) -> Value {
+    let mut settings = default_settings(&account.identifier, None, &post.content);
+    if let (Value::Object(base), Value::Object(stored)) = (&mut settings, &post.settings) {
+        for (k, v) in stored {
+            base.insert(k.clone(), v.clone());
+        }
+    }
+    let (kind, date) = match when {
+        Some(d) => ("schedule", d),
+        None => ("now", Utc::now()),
+    };
+    json!({
+        "type": kind,
+        "date": date.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+        "shortLink": false,
+        "tags": [],
+        "posts": [{
+            "integration": { "id": account.id },
+            "value": [{ "content": post.content, "image": post.media() }],
+            "settings": settings,
+        }],
     })
 }
 
@@ -234,6 +385,24 @@ impl PostizClient {
         Self::parse(self.send(req).await?)
     }
 
+    /// GET /analytics/{integration}?date=<days>
+    pub async fn account_analytics(&self, integration_id: &str, days: u32) -> Result<Value, PostizError> {
+        let req = self
+            .http
+            .get(format!("{}/analytics/{}", self.base, integration_id))
+            .query(&[("date", days.to_string())]);
+        self.send(req).await
+    }
+
+    /// GET /analytics/post/{postId}?date=<days>
+    pub async fn post_analytics(&self, post_id: &str, days: u32) -> Result<Value, PostizError> {
+        let req = self
+            .http
+            .get(format!("{}/analytics/post/{}", self.base, post_id))
+            .query(&[("date", days.to_string())]);
+        self.send(req).await
+    }
+
     pub async fn is_connected(&self) -> Result<bool, PostizError> {
         let v = self.send(self.http.get(format!("{}/is-connected", self.base))).await?;
         Ok(v.get("connected").and_then(Value::as_bool).unwrap_or(false))
@@ -270,8 +439,9 @@ mod tests {
             content: "Hello".into(),
             mode: "schedule".into(),
             date: "2026-12-14T10:00:00Z".parse().unwrap(),
-            media: vec![Media { id: "m1".into(), path: "https://media.weirdose.com/x.mp4".into() }],
+            media: vec![Media { id: "m1".into(), path: "https://media.weirdose.com/x.mp4".into(), thumbnail_timestamp: None }],
             title: None,
+            options: PlatformOptions::default(),
         };
         let body = build_create_body(&np, &[integ("a", "instagram"), integ("b", "facebook")]);
         assert_eq!(body["type"], "schedule");
@@ -279,6 +449,66 @@ mod tests {
         assert_eq!(body["posts"].as_array().unwrap().len(), 2);
         assert_eq!(body["posts"][0]["settings"]["post_type"], "post");
         assert_eq!(body["posts"][1]["value"][0]["image"][0]["id"], "m1");
+    }
+
+    #[test]
+    fn options_flow_into_settings() {
+        let o = PlatformOptions {
+            youtube_privacy: Some("unlisted".into()),
+            youtube_tags: vec!["shorts".into(), " ".into()],
+            youtube_thumbnail: Some(Media { id: "t".into(), path: "https://m/t.jpg".into(), thumbnail_timestamp: None }),
+            tiktok_privacy: Some("SELF_ONLY".into()),
+            tiktok_allow_comments: Some(false),
+            instagram_post_type: Some("story".into()),
+            instagram_collaborators: vec!["@friend".into()],
+            cover_seconds: Some(2.5),
+            ..Default::default()
+        };
+        assert!(o.validate().is_ok());
+        let yt = platform_settings("youtube", Some("T1"), "", &o);
+        assert_eq!(yt["type"], "unlisted");
+        assert_eq!(yt["tags"].as_array().unwrap().len(), 1);
+        assert_eq!(yt["thumbnail"]["id"], "t");
+        let tt = platform_settings("tiktok", None, "cap", &o);
+        assert_eq!(tt["privacy_level"], "SELF_ONLY");
+        assert_eq!(tt["comment"], false);
+        assert_eq!(tt["content_posting_method"], "UPLOAD");
+        let ig = platform_settings("instagram", None, "cap", &o);
+        assert_eq!(ig["post_type"], "story");
+        assert_eq!(ig["collaborators"][0]["label"], "friend");
+
+        let np = NewPost {
+            integration_ids: vec!["a".into()], content: "c".into(), mode: "draft".into(),
+            date: Utc::now(), media: vec![Media { id: "m".into(), path: "p".into(), thumbnail_timestamp: None }],
+            title: None, options: o,
+        };
+        let body = build_create_body(&np, &[integ("a", "instagram")]);
+        assert_eq!(body["posts"][0]["value"][0]["image"][0]["thumbnailTimestamp"], 2500);
+    }
+
+    #[test]
+    fn bad_choices_are_rejected() {
+        let o = PlatformOptions { youtube_privacy: Some("everyone".into()), ..Default::default() };
+        assert!(o.validate().is_err());
+        let o = PlatformOptions { cover_seconds: Some(-1.0), ..Default::default() };
+        assert!(o.validate().is_err());
+    }
+
+    #[test]
+    fn retry_keeps_settings_and_media() {
+        let post: Post = serde_json::from_value(json!({
+            "id": "p1", "content": "cap", "publishDate": "2026-12-10T10:00:00.000Z", "state": "ERROR",
+            "error": "boom", "integration": { "id": "a" },
+            "settings": { "__type": "youtube", "title": "Kept", "type": "private" },
+            "image": "[{\"id\":\"m1\",\"path\":\"https://m/v.mp4\"}]"
+        })).unwrap();
+        let body = build_retry_body(&post, &integ("a", "youtube"), None);
+        assert_eq!(body["type"], "now");
+        let p = &body["posts"][0];
+        assert_eq!(p["settings"]["title"], "Kept");
+        assert_eq!(p["settings"]["type"], "private");
+        assert_eq!(p["settings"]["selfDeclaredMadeForKids"], "no");
+        assert_eq!(p["value"][0]["image"][0]["id"], "m1");
     }
 
     #[tokio::test]

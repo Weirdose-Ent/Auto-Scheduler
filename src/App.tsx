@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, Group } from "./api";
+import Analytics from "./views/Analytics";
 import Schedule from "./views/Schedule";
 import Settings from "./views/Settings";
 
@@ -9,7 +10,7 @@ const NAV: { id: View; label: string; soon?: boolean }[] = [
   { id: "schedule", label: "Schedule" },
   { id: "todo", label: "To-Do", soon: true },
   { id: "timeline", label: "Timeline", soon: true },
-  { id: "analytics", label: "Analytics", soon: true },
+  { id: "analytics", label: "Analytics" },
   { id: "settings", label: "Settings" },
 ];
 
@@ -69,6 +70,7 @@ export default function App() {
       </aside>
       <main className="content">
         {view === "settings" && <Settings groups={groups} onChanged={reloadGroups} activeId={activeId} />}
+        {view === "analytics" && active && <Analytics key={active.id} group={active} />}
         {view === "schedule" &&
           (active ? (
             // key: switching group remounts the view so no state carries across groups
