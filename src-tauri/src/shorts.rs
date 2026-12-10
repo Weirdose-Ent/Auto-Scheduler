@@ -52,6 +52,9 @@ pub struct RunOptions {
     pub no_render: bool,
     #[serde(default)]
     pub language: Option<String>,
+    /// follow | wide | auto (wide = whole shot over a blurred copy, for 2+ people)
+    #[serde(default)]
+    pub layout: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
@@ -63,6 +66,8 @@ pub struct ShortClip {
     pub output: Option<String>,
     pub srt: Option<String>,
     pub error: Option<String>,
+    #[serde(default)]
+    pub reframe: Option<String>,
 }
 
 #[derive(Debug, Serialize, PartialEq)]
@@ -192,6 +197,10 @@ pub async fn run_shorts(app: AppHandle, state: State<'_, AppState>, group_id: St
     if let Some(lang) = options.language.filter(|l| l.chars().all(|c| c.is_ascii_alphabetic()) && !l.is_empty()) {
         args.push("--language".into());
         args.push(lang);
+    }
+    if let Some(layout) = options.layout.filter(|l| ["follow", "wide", "auto"].contains(&l.as_str())) {
+        args.push("--layout".into());
+        args.push(layout);
     }
     for (on, flag) in [(options.no_captions, "--no-captions"), (options.no_reframe, "--no-reframe"), (options.no_render, "--no-render")] {
         if on {

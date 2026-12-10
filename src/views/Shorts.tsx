@@ -26,6 +26,7 @@ export default function Shorts({ group, onCompose }: { group: Group; onCompose: 
   const [noCaptions, setNoCaptions] = useState(false);
   const [noReframe, setNoReframe] = useState(false);
   const [noRender, setNoRender] = useState(false);
+  const [layout, setLayout] = useState<"auto" | "follow" | "wide">("auto");
   const [running, setRunning] = useState(false);
   const [log, setLog] = useState<string[]>([]);
   const [report, setReport] = useState<ShortsReport | null>(null);
@@ -67,7 +68,7 @@ export default function Shorts({ group, onCompose }: { group: Group; onCompose: 
     setReport(null);
     setLog([]);
     try {
-      setReport(await api.runShorts(group.id, { clips, language, noCaptions, noReframe, noRender }));
+      setReport(await api.runShorts(group.id, { clips, language, noCaptions, noReframe, noRender, layout }));
     } catch (e) {
       setError(String(e));
     } finally {
@@ -143,6 +144,14 @@ export default function Shorts({ group, onCompose }: { group: Group; onCompose: 
             </select>
           </label>
           <label className="inline">
+            Framing
+            <select value={layout} onChange={(e) => setLayout(e.target.value as typeof layout)} disabled={running || noReframe} style={{ width: "auto" }}>
+              <option value="auto">Automatic</option>
+              <option value="follow">Follow the speaker</option>
+              <option value="wide">Wide (2+ people, blurred background)</option>
+            </select>
+          </label>
+          <label className="inline">
             <input type="checkbox" checked={noReframe} onChange={(e) => setNoReframe(e.target.checked)} disabled={running} /> Plain centre crop
           </label>
           <label className="inline">
@@ -181,6 +190,7 @@ export default function Shorts({ group, onCompose }: { group: Group; onCompose: 
             {report.clips.map((c) => (
               <li key={c.source}>
                 <strong>{c.name ?? base(c.source)}</strong> · {c.status}
+                {c.reframe && <span className="muted"> · {c.reframe}</span>}
                 {c.error && <span className="error-text"> · {c.error}</span>}
                 {c.output && (
                   <>
