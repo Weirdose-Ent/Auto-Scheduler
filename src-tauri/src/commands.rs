@@ -36,19 +36,32 @@ pub struct GroupWithKey {
     #[serde(flatten)]
     pub group: Group,
     pub has_api_key: bool,
+    pub has_calendar_password: bool,
 }
 
 #[tauri::command]
 pub fn get_group(state: State<AppState>, group_id: String) -> Result<GroupWithKey, String> {
     let group = state.store.get(&group_id)?;
-    Ok(GroupWithKey { has_api_key: groups::get_api_key(&group_id).is_ok(), group })
+    Ok(GroupWithKey {
+        has_api_key: groups::get_api_key(&group_id).is_ok(),
+        has_calendar_password: groups::get_calendar_password(&group_id).is_ok(),
+        group,
+    })
 }
 
 #[tauri::command]
-pub fn save_group(state: State<AppState>, group: Group, api_key: Option<String>) -> Result<Group, String> {
+pub fn save_group(
+    state: State<AppState>,
+    group: Group,
+    api_key: Option<String>,
+    calendar_password: Option<String>,
+) -> Result<Group, String> {
     let saved = state.store.save(group)?;
     if let Some(k) = api_key.filter(|k| !k.trim().is_empty()) {
         groups::set_api_key(&saved.id, &k)?;
+    }
+    if let Some(p) = calendar_password.filter(|p| !p.is_empty()) {
+        groups::set_calendar_password(&saved.id, &p)?;
     }
     Ok(saved)
 }

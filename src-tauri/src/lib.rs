@@ -1,3 +1,4 @@
+mod caldav;
 mod commands;
 mod groups;
 mod metrics;
@@ -18,6 +19,25 @@ fn show_main(app: &AppHandle) {
     }
 }
 
+/// Syncs every group's To-Do list and Timeline with the shared calendar every few minutes.
+fn start_calendar_sync(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(5 * 60)).await;
+            let state = app.state::<commands::AppState>();
+            let mut changed = false;
+            for g in state.store.list() {
+                if caldav::collection_url(&g, "todo").is_some() && caldav::sync_group(&state.store, &g).await.is_ok() {
+                    changed = true;
+                }
+            }
+            if changed {
+                let _ = app.emit("planner-synced", ());
+            }
+        }
+    });
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -32,6 +52,7 @@ pub fn run() {
             let root = app.path().app_data_dir()?;
             app.manage(commands::AppState { store: groups::GroupStore::new(root) });
             metrics::start_background_refresh(app.handle().clone());
+            start_calendar_sync(app.handle().clone());
 
             // Menu bar (macOS) / system tray (Windows) icon: one click opens the app.
             let open = MenuItem::with_id(app, "open", "Open Auto Scheduler", true, None::<&str>)?;
@@ -108,6 +129,7 @@ pub fn run() {
             metrics::export_posts_csv,
             reauth::reauth_status,
             reauth::mark_reconnected,
+            caldav::sync_planner,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

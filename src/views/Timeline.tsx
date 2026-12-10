@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, Group, isoDay, KIND_LABEL, platformName, Post, TimelineItem, TimelineKind, Todo } from "../api";
+import { usePlannerSync } from "../lib/usePlannerSync";
 
 const blank = (start: string): TimelineItem => ({ id: "", title: "", kind: "event", start, end: null, notes: null });
 
@@ -45,6 +46,7 @@ export default function Timeline({ group, onNavigate }: { group: Group; onNaviga
   useEffect(() => {
     load();
   }, [load]);
+  const sync = usePlannerSync(group.id, load);
 
   const campaigns = items.filter((i) => i.kind === "campaign" && i.start <= last && (i.end ?? i.start) >= first);
 
@@ -67,6 +69,7 @@ export default function Timeline({ group, onNavigate }: { group: Group; onNaviga
       await api.saveTimelineItem(group.id, i);
       setEditing(null);
       load();
+      sync.syncSoon();
     } catch (e) {
       setError(String(e));
     }
@@ -77,6 +80,7 @@ export default function Timeline({ group, onNavigate }: { group: Group; onNaviga
     await api.deleteTimelineItem(group.id, i.id);
     setEditing(null);
     load();
+    sync.syncSoon();
   }
 
   const today = isoDay(new Date());
@@ -87,7 +91,9 @@ export default function Timeline({ group, onNavigate }: { group: Group; onNaviga
       <header className="view-head">
         <div>
           <h1>Timeline</h1>
-          <p className="muted">{group.name}</p>
+          <p className={sync.failed ? "muted warn-text" : "muted"}>
+            {group.name} · {sync.label}
+          </p>
         </div>
         <div className="row">
           <button onClick={() => setMonth(addMonths(month, -1))}>‹</button>

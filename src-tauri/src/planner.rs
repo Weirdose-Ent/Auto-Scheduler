@@ -165,7 +165,9 @@ pub fn delete_todo(state: State<AppState>, group_id: String, todo_id: String) ->
     group_exists(&state, &group_id)?;
     let list: Vec<Todo> = state.store.read_cache(&group_id, TODOS).unwrap_or_default();
     let list: Vec<Todo> = list.into_iter().filter(|t| t.id != todo_id).collect();
-    state.store.write_cache(&group_id, TODOS, &list)
+    state.store.write_cache(&group_id, TODOS, &list)?;
+    crate::caldav::note_deleted(&state.store, &group_id, "todo", &todo_id);
+    Ok(())
 }
 
 #[tauri::command]
@@ -193,10 +195,12 @@ pub fn delete_timeline_item(state: State<AppState>, group_id: String, item_id: S
     let list: Vec<TimelineItem> = state.store.read_cache(&group_id, TIMELINE).unwrap_or_default();
     let list: Vec<TimelineItem> = list.into_iter().filter(|t| t.id != item_id).collect();
     state.store.write_cache(&group_id, TIMELINE, &list)?;
+    crate::caldav::note_deleted(&state.store, &group_id, "timeline", &item_id);
     let mut todos: Vec<Todo> = state.store.read_cache(&group_id, TODOS).unwrap_or_default();
     for t in &mut todos {
         if t.timeline_id.as_deref() == Some(&item_id) {
             t.timeline_id = None;
+            t.updated_at = Some(Utc::now());
         }
     }
     state.store.write_cache(&group_id, TODOS, &todos)

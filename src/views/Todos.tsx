@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { api, Group, isoDay, STEP_ACTIONS, TimelineItem, Todo, TodoStep } from "../api";
+import { usePlannerSync } from "../lib/usePlannerSync";
 
 const blank = (): Todo => ({ id: "", title: "", done: false, due: null, assignee: null, notes: null, steps: [], timelineId: null });
 
@@ -25,12 +26,14 @@ export default function Todos({ group, onNavigate }: { group: Group; onNavigate:
   useEffect(() => {
     load();
   }, [load]);
+  const sync = usePlannerSync(group.id, load);
 
   async function save(t: Todo) {
     setError(null);
     try {
       await api.saveTodo(group.id, t);
       await load();
+      sync.syncSoon();
       return true;
     } catch (e) {
       setError(String(e));
@@ -43,6 +46,7 @@ export default function Todos({ group, onNavigate }: { group: Group; onNavigate:
     await api.deleteTodo(group.id, t.id);
     setEditing(null);
     load();
+    sync.syncSoon();
   }
 
   function runStep(step: TodoStep) {
@@ -63,7 +67,9 @@ export default function Todos({ group, onNavigate }: { group: Group; onNavigate:
       <header className="view-head">
         <div>
           <h1>To-Do</h1>
-          <p className="muted">{group.name} · saved on this computer</p>
+          <p className={sync.failed ? "muted warn-text" : "muted"}>
+            {group.name} · {sync.label}
+          </p>
         </div>
         <div className="row">
           {(["open", "today", "done"] as Filter[]).map((f) => (

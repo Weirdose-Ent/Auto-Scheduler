@@ -23,6 +23,29 @@ pub struct Group {
     /// Postiz "customer" id that holds this group's channels (optional).
     #[serde(default)]
     pub customer_id: Option<String>,
+    /// Shared calendar folder on Radicale, e.g. https://cal.weirdose.com/team
+    #[serde(default)]
+    pub calendar_url: Option<String>,
+    /// This person's Radicale login (password is in the keychain).
+    #[serde(default)]
+    pub calendar_user: Option<String>,
+    /// Name the group's calendars start with, e.g. "weirdose" -> weirdose-todo, weirdose-timeline.
+    #[serde(default)]
+    pub calendar_prefix: Option<String>,
+}
+
+/// "Weirdose Ent." -> "weirdose-ent"
+pub fn slug(name: &str) -> String {
+    let mut out = String::new();
+    for c in name.to_lowercase().chars() {
+        if c.is_ascii_alphanumeric() {
+            out.push(c);
+        } else if !out.ends_with('-') && !out.is_empty() {
+            out.push('-');
+        }
+    }
+    let out = out.trim_end_matches('-').to_string();
+    if out.is_empty() { "group".into() } else { out }
 }
 
 pub struct GroupStore {
@@ -64,6 +87,15 @@ impl GroupStore {
         }
         group.server = group.server.trim_end_matches('/').to_string();
         group.customer_id = group.customer_id.filter(|c| !c.trim().is_empty());
+        group.calendar_url = group.calendar_url.map(|u| u.trim().trim_end_matches('/').to_string()).filter(|u| !u.is_empty());
+        if let Some(u) = &group.calendar_url {
+            if !u.starts_with("https://") && !u.starts_with("http://localhost") && !u.starts_with("http://127.0.0.1") {
+                return Err("The calendar address must start with https://".into());
+            }
+        }
+        group.calendar_user = group.calendar_user.map(|u| u.trim().to_string()).filter(|u| !u.is_empty());
+        let prefix = group.calendar_prefix.as_deref().map(slug).filter(|p| p != "group" || group.name.trim().is_empty());
+        group.calendar_prefix = Some(prefix.unwrap_or_else(|| slug(&group.name)));
         if group.id.is_empty() {
             group.id = uuid::Uuid::new_v4().to_string();
         }
@@ -81,6 +113,7 @@ impl GroupStore {
         self.write(&groups)?;
         let _ = fs::remove_dir_all(self.group_dir(id));
         let _ = delete_api_key(id);
+        let _ = calendar_entry(id).and_then(|e| e.delete_credential().map_err(|e| e.to_string()));
         Ok(())
     }
 
@@ -119,6 +152,20 @@ pub fn get_api_key(group_id: &str) -> Result<String, String> {
     entry(group_id)?
         .get_password()
         .map_err(|_| "No Postiz API key saved for this group yet. Add it in Settings.".to_string())
+}
+
+fn calendar_entry(group_id: &str) -> Result<keyring::Entry, String> {
+    keyring::Entry::new(KEYCHAIN_SERVICE, &format!("calendar:{group_id}")).map_err(|e| e.to_string())
+}
+
+pub fn set_calendar_password(group_id: &str, pass: &str) -> Result<(), String> {
+    calendar_entry(group_id)?.set_password(pass).map_err(|e| e.to_string())
+}
+
+pub fn get_calendar_password(group_id: &str) -> Result<String, String> {
+    calendar_entry(group_id)?
+        .get_password()
+        .map_err(|_| "No calendar password saved for this group yet. Add it in Settings.".to_string())
 }
 
 pub fn delete_api_key(group_id: &str) -> Result<(), String> {
@@ -187,8 +234,8 @@ mod tests {
     fn caches_are_separate_per_group() {
         let tmp = tempfile::tempdir().unwrap();
         let store = GroupStore::new(tmp.path().to_path_buf());
-        let g1 = store.save(Group { id: String::new(), name: "One".into(), server: "https://p.example/".into(), customer_id: None }).unwrap();
-        let g2 = store.save(Group { id: String::new(), name: "Two".into(), server: "https://p.example".into(), customer_id: Some("c2".into()) }).unwrap();
+        let g1 = store.save(Group { id: String::new(), name: "One".into(), server: "https://p.example/".into(), customer_id: None, calendar_url: None, calendar_user: None, calendar_prefix: None }).unwrap();
+        let g2 = store.save(Group { id: String::new(), name: "Two".into(), server: "https://p.example".into(), customer_id: Some("c2".into()), calendar_url: None, calendar_user: None, calendar_prefix: None }).unwrap();
         assert_eq!(g1.server, "https://p.example");
         store.write_cache(&g1.id, "posts.json", &vec!["g1 data"]).unwrap();
         assert_eq!(store.read_cache::<Vec<String>>(&g2.id, "posts.json"), None);
@@ -199,9 +246,25 @@ mod tests {
     }
 
     #[test]
+    fn slugs_and_calendar_prefix() {
+        assert_eq!(slug("Weirdose Ent."), "weirdose-ent");
+        assert_eq!(slug("  "), "group");
+        let tmp = tempfile::tempdir().unwrap();
+        let store = GroupStore::new(tmp.path().to_path_buf());
+        let g = store.save(Group { id: String::new(), name: "Weirdose".into(), server: "https://p.example".into(), customer_id: None, calendar_url: Some("https://cal.weirdose.com/team/".into()), calendar_user: Some(" leon ".into()), calendar_prefix: None }).unwrap();
+        assert_eq!(g.calendar_prefix.as_deref(), Some("weirdose"));
+        assert_eq!(g.calendar_url.as_deref(), Some("https://cal.weirdose.com/team"));
+        assert_eq!(g.calendar_user.as_deref(), Some("leon"));
+        // renaming the group keeps the same calendars
+        let g2 = store.save(Group { name: "Renamed".into(), ..g }).unwrap();
+        assert_eq!(g2.calendar_prefix.as_deref(), Some("weirdose"));
+        assert!(store.save(Group { id: String::new(), name: "x".into(), server: "https://p".into(), customer_id: None, calendar_url: Some("http://cal".into()), calendar_user: None, calendar_prefix: None }).is_err());
+    }
+
+    #[test]
     fn rejects_plain_http() {
         let tmp = tempfile::tempdir().unwrap();
         let store = GroupStore::new(tmp.path().to_path_buf());
-        assert!(store.save(Group { id: String::new(), name: "x".into(), server: "http://evil".into(), customer_id: None }).is_err());
+        assert!(store.save(Group { id: String::new(), name: "x".into(), server: "http://evil".into(), customer_id: None, calendar_url: None, calendar_user: None, calendar_prefix: None }).is_err());
     }
 }

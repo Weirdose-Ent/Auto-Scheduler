@@ -167,3 +167,5 @@ table.data td.num, table.data th.num { text-align: right; font-variant-numeric: 
 table.data td.cap { white-space: normal; max-width: 320px; }
 table.data tr:last-child td { border-bottom: none; }
 .reauth { display: grid; gap: 4px; }
+
+.warn-text { color: var(--warn); }

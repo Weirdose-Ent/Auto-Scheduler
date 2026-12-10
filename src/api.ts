@@ -1,7 +1,16 @@
 import { invoke } from "@tauri-apps/api/core";
 
-export type Group = { id: string; name: string; server: string; customerId?: string | null };
-export type GroupWithKey = Group & { hasApiKey: boolean };
+export type Group = {
+  id: string;
+  name: string;
+  server: string;
+  customerId?: string | null;
+  calendarUrl?: string | null;
+  calendarUser?: string | null;
+  calendarPrefix?: string | null;
+};
+export type GroupWithKey = Group & { hasApiKey: boolean; hasCalendarPassword: boolean };
+export type SyncStatus = { enabled: boolean; lastSync?: string | null; error?: string | null };
 
 export type Account = {
   id: string;
@@ -109,7 +118,9 @@ export type Cached<T> = { data: T; offline: boolean; error?: string | null };
 export const api = {
   listGroups: () => invoke<Group[]>("list_groups"),
   getGroup: (groupId: string) => invoke<GroupWithKey>("get_group", { groupId }),
-  saveGroup: (group: Group, apiKey?: string) => invoke<Group>("save_group", { group, apiKey }),
+  saveGroup: (group: Group, apiKey?: string, calendarPassword?: string) =>
+    invoke<Group>("save_group", { group, apiKey, calendarPassword }),
+  syncPlanner: (groupId: string) => invoke<SyncStatus>("sync_planner", { groupId }),
   deleteGroup: (groupId: string) => invoke<void>("delete_group", { groupId }),
   testConnection: (groupId: string) => invoke<boolean>("test_connection", { groupId }),
   listAccounts: (groupId: string) => invoke<Cached<Account[]>>("list_accounts", { groupId }),
