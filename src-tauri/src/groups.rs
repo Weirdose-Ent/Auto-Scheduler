@@ -118,6 +118,11 @@ impl GroupStore {
     }
 
     /// Each group's private folder for cached data.
+    /// A file for this computer's own settings (not tied to any group).
+    pub fn app_file(&self, name: &str) -> PathBuf {
+        self.root.join(name)
+    }
+
     pub fn group_dir(&self, id: &str) -> PathBuf {
         // ids are uuids we generated; refuse anything that could escape the folder
         let safe: String = id.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').collect();

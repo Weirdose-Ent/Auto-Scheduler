@@ -11,10 +11,13 @@ export default function NewPostForm({
   group,
   onClose,
   onCreated,
+  initialFile,
 }: {
   group: Group;
   onClose: () => void;
   onCreated: () => void;
+  /** A finished short to attach straight away (from Make shorts). */
+  initialFile?: string;
 }) {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
@@ -62,22 +65,30 @@ export default function NewPostForm({
     }
   }
 
+  useEffect(() => {
+    if (initialFile) attach(initialFile);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialFile]);
+
+  async function attach(path: string) {
+    setBusy("Uploading…");
+    setError(null);
+    try {
+      setMedia([await api.uploadMedia(group.id, path)]);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function pickVideo() {
     const path = await open({
       multiple: false,
       filters: [{ name: "Video or image", extensions: ["mp4", "mov", "m4v", "jpg", "jpeg", "png"] }],
     });
     if (!path || Array.isArray(path)) return;
-    setBusy("Uploading…");
-    setError(null);
-    try {
-      const m = await api.uploadMedia(group.id, path);
-      setMedia([m]);
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setBusy(null);
-    }
+    await attach(path);
   }
 
   async function submit() {

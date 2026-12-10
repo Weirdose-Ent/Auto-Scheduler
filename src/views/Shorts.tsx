@@ -1,0 +1,203 @@
+import { useEffect, useRef, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
+import { open } from "@tauri-apps/plugin-dialog";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { api, Group, ShortsCheck, ShortsReport, ShortsSettings } from "../api";
+
+const LANGS = [
+  ["en", "English"],
+  ["auto", "Detect"],
+  ["fr", "French"],
+  ["de", "German"],
+  ["es", "Spanish"],
+  ["it", "Italian"],
+  ["pt", "Portuguese"],
+  ["nl", "Dutch"],
+];
+
+const base = (p: string) => p.split(/[\\/]/).pop() ?? p;
+
+/** P3/P4: landscape clips → captioned 9:16 shorts in DaVinci Resolve, then draft posts. */
+export default function Shorts({ group, onCompose }: { group: Group; onCompose: (file: string) => void }) {
+  const [settings, setSettings] = useState<ShortsSettings>({});
+  const [check, setCheck] = useState<ShortsCheck | null>(null);
+  const [clips, setClips] = useState<string[]>([]);
+  const [language, setLanguage] = useState("en");
+  const [noCaptions, setNoCaptions] = useState(false);
+  const [noReframe, setNoReframe] = useState(false);
+  const [noRender, setNoRender] = useState(false);
+  const [running, setRunning] = useState(false);
+  const [log, setLog] = useState<string[]>([]);
+  const [report, setReport] = useState<ShortsReport | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const logRef = useRef<HTMLPreElement>(null);
+
+  const recheck = () => api.checkShorts(group.id).then(setCheck).catch((e) => setError(String(e)));
+  useEffect(() => {
+    api.shortsSettings().then(setSettings);
+    recheck();
+    const un = listen<string>("shorts-log", (e) => setLog((l) => [...l.slice(-400), e.payload]));
+    return () => {
+      un.then((f) => f()).catch(() => {});
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [group.id]);
+  useEffect(() => {
+    logRef.current?.scrollTo(0, logRef.current.scrollHeight);
+  }, [log]);
+
+  async function pickFolder(key: keyof ShortsSettings) {
+    const dir = await open({ directory: true });
+    if (!dir || Array.isArray(dir)) return;
+    const saved = await api.saveShortsSettings({ ...settings, [key]: dir });
+    setSettings(saved);
+    recheck();
+  }
+
+  async function pickClips() {
+    const picked = await open({ multiple: true, filters: [{ name: "Video", extensions: ["mp4", "mov", "m4v", "mkv", "mxf"] }] });
+    if (!picked) return;
+    const list = Array.isArray(picked) ? picked : [picked];
+    setClips((c) => [...new Set([...c, ...list])]);
+  }
+
+  async function run() {
+    setRunning(true);
+    setError(null);
+    setReport(null);
+    setLog([]);
+    try {
+      setReport(await api.runShorts(group.id, { clips, language, noCaptions, noReframe, noRender }));
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  const ready = !!check && !check.problem;
+
+  return (
+    <section>
+      <header className="view-head">
+        <div>
+          <h1>Make shorts</h1>
+          <p className="muted">
+            {group.name} · landscape clips become 9:16 shorts with Smart Reframe and captions in DaVinci Resolve Studio
+          </p>
+        </div>
+      </header>
+
+      <div className="panel shorts-setup">
+        <h2>This computer</h2>
+        <div className="kv">
+          <span>Shorts script folder</span>
+          <span>
+            {settings.scriptDir ?? <em className="muted">not chosen</em>} <button onClick={() => pickFolder("scriptDir")}>Choose…</button>
+          </span>
+          <span>Save shorts in</span>
+          <span>
+            {settings.outDir ?? <em className="muted">the app's own folder</em>} <button onClick={() => pickFolder("outDir")}>Choose…</button>
+          </span>
+          <span>Caption style</span>
+          <span>{check?.style ? base(check.style) : <em className="muted">none found yet</em>}</span>
+          <span>Python</span>
+          <span>{check?.python ?? <em className="muted">not found</em>}</span>
+        </div>
+        {check?.problem && <div className="banner warn">{check.problem}</div>}
+        <p className="note">
+          The script folder is the <code>resolve</code> folder from the Auto Scheduler code. DaVinci Resolve Studio must be installed
+          with scripting set to "Local" (Preferences → System → General). The group's caption style is{" "}
+          <code>styles/&lt;group name&gt;.json</code>, otherwise the default style.
+        </p>
+      </div>
+
+      <div className="panel">
+        <h2>Clips</h2>
+        {clips.length === 0 ? (
+          <p className="muted">No clips picked yet.</p>
+        ) : (
+          <ul className="clip-list">
+            {clips.map((c) => (
+              <li key={c}>
+                {base(c)}{" "}
+                <button className="link" onClick={() => setClips(clips.filter((x) => x !== c))} disabled={running}>
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="options">
+          <button onClick={pickClips} disabled={running}>
+            Add clips…
+          </button>
+          <label className="inline">
+            Speech
+            <select value={language} onChange={(e) => setLanguage(e.target.value)} disabled={running} style={{ width: "auto" }}>
+              {LANGS.map(([v, l]) => (
+                <option key={v} value={v}>
+                  {l}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="inline">
+            <input type="checkbox" checked={noReframe} onChange={(e) => setNoReframe(e.target.checked)} disabled={running} /> Plain centre crop
+          </label>
+          <label className="inline">
+            <input type="checkbox" checked={noCaptions} onChange={(e) => setNoCaptions(e.target.checked)} disabled={running} /> No captions
+          </label>
+          <label className="inline">
+            <input type="checkbox" checked={noRender} onChange={(e) => setNoRender(e.target.checked)} disabled={running} /> Stop before
+            rendering (check in Resolve first)
+          </label>
+        </div>
+        <div className="options">
+          <button className="primary" onClick={run} disabled={!ready || running || clips.length === 0}>
+            {running ? "Working in Resolve…" : `Make ${clips.length || ""} short${clips.length === 1 ? "" : "s"}`}
+          </button>
+          {running && <span className="muted">Leave Resolve open. Each clip can take a few minutes.</span>}
+        </div>
+        {error && <div className="banner error">{error}</div>}
+        {log.length > 0 && (
+          <pre className="log" ref={logRef}>
+            {log.join("\n")}
+          </pre>
+        )}
+      </div>
+
+      {report && (
+        <div className="panel">
+          <h2>Results</h2>
+          <p className="muted">
+            Saved in {report.outDir}{" "}
+            <button className="link" onClick={() => revealItemInDir(report.outDir)}>
+              Show folder
+            </button>
+          </p>
+          {report.clips.length === 0 && <p className="muted">The script didn't write a report. Check the log above.</p>}
+          <ul className="clip-list">
+            {report.clips.map((c) => (
+              <li key={c.source}>
+                <strong>{c.name ?? base(c.source)}</strong> · {c.status}
+                {c.error && <span className="error-text"> · {c.error}</span>}
+                {c.output && (
+                  <>
+                    {" "}
+                    <button className="link" onClick={() => revealItemInDir(c.output!)}>
+                      Show file
+                    </button>{" "}
+                    <button className="primary small" onClick={() => onCompose(c.output!)}>
+                      Make post
+                    </button>
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
+  );
+}

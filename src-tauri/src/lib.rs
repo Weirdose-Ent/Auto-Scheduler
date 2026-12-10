@@ -6,6 +6,7 @@ mod planner;
 mod postiz;
 mod reauth;
 mod reminders;
+mod shorts;
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -133,6 +134,10 @@ pub fn run() {
             reauth::reauth_status,
             reauth::mark_reconnected,
             caldav::sync_planner,
+            shorts::shorts_settings,
+            shorts::save_shorts_settings,
+            shorts::check_shorts,
+            shorts::run_shorts,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

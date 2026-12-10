@@ -5,14 +5,16 @@ import { api, Group } from "./api";
 import Analytics from "./views/Analytics";
 import ReauthBanner from "./views/ReauthBanner";
 import Schedule from "./views/Schedule";
+import Shorts from "./views/Shorts";
 import Settings from "./views/Settings";
 import Timeline from "./views/Timeline";
 import Todos from "./views/Todos";
 
-type View = "schedule" | "todo" | "timeline" | "analytics" | "settings";
+type View = "schedule" | "shorts" | "todo" | "timeline" | "analytics" | "settings";
 
 const NAV: { id: View; label: string; soon?: boolean }[] = [
   { id: "schedule", label: "Schedule" },
+  { id: "shorts", label: "Make shorts" },
   { id: "todo", label: "To-Do" },
   { id: "timeline", label: "Timeline" },
   { id: "analytics", label: "Analytics" },
@@ -26,13 +28,15 @@ export default function App() {
   const [activeId, setActiveId] = useState<string | null>(localStorage.getItem(ACTIVE_KEY));
   const [view, setView] = useState<View>("schedule");
   const [composeNonce, setComposeNonce] = useState(0);
+  const [composeFile, setComposeFile] = useState<string | undefined>();
 
   /** Opens a screen from a To-Do step, the tray menu or another view. */
   const navigate = useCallback((to: string) => {
     if (to === "new-post") {
+      setComposeFile(undefined);
       setView("schedule");
       setComposeNonce((n) => n + 1);
-    } else if (["schedule", "todo", "timeline", "analytics", "settings"].includes(to)) {
+    } else if (["schedule", "shorts", "todo", "timeline", "analytics", "settings"].includes(to)) {
       setView(to as View);
     }
   }, []);
@@ -95,13 +99,24 @@ export default function App() {
       <main className="content">
         {active && <ReauthBanner key={active.id} group={active} />}
         {view === "settings" && <Settings groups={groups} onChanged={reloadGroups} activeId={activeId} />}
+        {view === "shorts" && active && (
+          <Shorts
+            key={active.id}
+            group={active}
+            onCompose={(file) => {
+              setComposeFile(file);
+              setView("schedule");
+              setComposeNonce((n) => n + 1);
+            }}
+          />
+        )}
         {view === "analytics" && active && <Analytics key={active.id} group={active} />}
         {view === "todo" && active && <Todos key={active.id} group={active} onNavigate={navigate} />}
         {view === "timeline" && active && <Timeline key={active.id} group={active} onNavigate={navigate} />}
         {view === "schedule" &&
           (active ? (
             // key: switching group remounts the view so no state carries across groups
-            <Schedule key={active.id} group={active} composeNonce={composeNonce} />
+            <Schedule key={active.id} group={active} composeNonce={composeNonce} composeFile={composeFile} />
           ) : (
             <div className="empty">
               <h2>Add a group to get started</h2>

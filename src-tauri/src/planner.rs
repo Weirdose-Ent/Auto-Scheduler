@@ -12,7 +12,7 @@ const TODOS: &str = "todos.json";
 const TIMELINE: &str = "timeline.json";
 
 /// Screens a To-Do step can open inside the app.
-pub const STEP_ACTIONS: [&str; 5] = ["new-post", "schedule", "analytics", "timeline", "settings"];
+pub const STEP_ACTIONS: [&str; 6] = ["new-post", "shorts", "schedule", "analytics", "timeline", "settings"];
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]

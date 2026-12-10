@@ -19,7 +19,15 @@ const STATE_LABEL: Record<string, string> = {
   DRAFT: "Draft",
 };
 
-export default function Schedule({ group, composeNonce = 0 }: { group: Group; composeNonce?: number }) {
+export default function Schedule({
+  group,
+  composeNonce = 0,
+  composeFile,
+}: {
+  group: Group;
+  composeNonce?: number;
+  composeFile?: string;
+}) {
   const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
   const [posts, setPosts] = useState<Post[]>([]);
   const [offline, setOffline] = useState<string | null>(null);
@@ -113,6 +121,7 @@ export default function Schedule({ group, composeNonce = 0 }: { group: Group; co
       {composing && (
         <NewPostForm
           group={group}
+          initialFile={composeFile}
           onClose={() => setComposing(false)}
           onCreated={() => {
             setComposing(false);

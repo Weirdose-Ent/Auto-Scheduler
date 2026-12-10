@@ -121,6 +121,10 @@ export const api = {
   saveGroup: (group: Group, apiKey?: string, calendarPassword?: string) =>
     invoke<Group>("save_group", { group, apiKey, calendarPassword }),
   syncPlanner: (groupId: string) => invoke<SyncStatus>("sync_planner", { groupId }),
+  shortsSettings: () => invoke<ShortsSettings>("shorts_settings"),
+  saveShortsSettings: (settings: ShortsSettings) => invoke<ShortsSettings>("save_shorts_settings", { settings }),
+  checkShorts: (groupId: string) => invoke<ShortsCheck>("check_shorts", { groupId }),
+  runShorts: (groupId: string, options: ShortsRunOptions) => invoke<ShortsReport>("run_shorts", { groupId, options }),
   deleteGroup: (groupId: string) => invoke<void>("delete_group", { groupId }),
   testConnection: (groupId: string) => invoke<boolean>("test_connection", { groupId }),
   listAccounts: (groupId: string) => invoke<Cached<Account[]>>("list_accounts", { groupId }),
@@ -168,6 +172,7 @@ export const isoDay = (d: Date) => {
 
 export const STEP_ACTIONS: { id: string; label: string }[] = [
   { id: "new-post", label: "New post" },
+  { id: "shorts", label: "Make shorts" },
   { id: "schedule", label: "Schedule" },
   { id: "analytics", label: "Analytics" },
   { id: "timeline", label: "Timeline" },
@@ -175,3 +180,9 @@ export const STEP_ACTIONS: { id: string; label: string }[] = [
 ];
 
 export const KIND_LABEL: Record<TimelineKind, string> = { event: "Event", campaign: "Campaign", date: "Important date" };
+
+export type ShortsSettings = { scriptDir?: string | null; outDir?: string | null };
+export type ShortsCheck = { scriptFound: boolean; style?: string | null; python?: string | null; problem?: string | null };
+export type ShortsRunOptions = { clips: string[]; noCaptions?: boolean; noReframe?: boolean; noRender?: boolean; language?: string };
+export type ShortClip = { source: string; name?: string | null; status: string; output?: string | null; srt?: string | null; error?: string | null };
+export type ShortsReport = { outDir: string; exitCode?: number | null; clips: ShortClip[] };
