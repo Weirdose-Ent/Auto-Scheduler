@@ -1,7 +1,7 @@
 name: Build desktop app
 
 # Builds the macOS app (Apple Silicon + Intel in one universal .dmg) and the
-# Windows installer. Push a tag like v0.1.0 to publish a draft GitHub Release;
+# Windows installer. Push a tag like v0.1.0 to publish a GitHub Release with the installers;
 # every other run keeps the files as downloadable workflow artifacts.
 on:
   push:
@@ -65,7 +65,7 @@ jobs:
           args: ${{ matrix.args }}
           tagName: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}
           releaseName: "Auto Scheduler ${{ github.ref_name }}"
-          releaseDraft: true
+          releaseDraft: false
       - uses: actions/upload-artifact@v4
         with:
           name: auto-scheduler-${{ matrix.platform }}

@@ -1,6 +1,6 @@
 [package]
 name = "auto-scheduler"
-version = "0.1.0"
+version = "0.2.0"
 description = "Auto Scheduler: schedule short-form content via Postiz"
 authors = ["Weirdose"]
 edition = "2024"
