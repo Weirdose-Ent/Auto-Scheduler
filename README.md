@@ -22,7 +22,33 @@ Full requirements and the phase plan live in the Obsidian vault (`Auto Scheduler
   draft. TikTok always goes to the TikTok inbox as a draft (team decision).
   YouTube needs a title (defaults to the caption's first line).
 
-To-Do, Timeline and Analytics are placeholders for later steps.
+- **Platform options.** YouTube title, visibility, tags, made-for-kids and
+  thumbnail; TikTok who-can-view, comments, duet, stitch; Instagram Reel/post or
+  Story and collaborators; a cover frame for Instagram and TikTok videos.
+- **Retry failed posts.** A failed post gets a Retry button that sends the same
+  caption, video and settings to that account again straight away. The failed
+  post stays so its error remains visible, marked "Retried".
+- **Analytics.** Per-account numbers from Postiz for 7, 30 or 90 days, with the
+  change against the previous period. Kept per group for offline viewing.
+
+- **Analytics history.** Every 6 hours while the app is open (and on
+  "Refresh now"), account and per-post numbers are saved into a small SQLite
+  file in each group's own folder, so history builds up and works offline. The
+  Posts tab is a sortable per-post table with a platform filter and CSV export.
+- **To-Do list.** To-Dos with due date, who, notes and steps. A step can open a
+  screen in the app (e.g. New post). Filters: open, due today, done.
+- **Timeline.** Campaigns (date ranges), events and important dates, shown
+  month by month next to To-Dos with due dates and scheduled posts.
+- **Sign-in reminders.** A banner warns 7 days before an account's sign-in runs
+  out (YouTube: every 30 days) and when Postiz says an account needs
+  reconnecting.
+- **Easy access.** Menu bar / tray icon (Open, New post, Today's To-Dos, Quit),
+  Cmd/Ctrl+Shift+Space from anywhere, optional open at login. Closing the window
+  keeps the app running in the tray.
+
+To-Dos and the Timeline are saved per group on each computer for now. Shared
+sync between everyone's installs goes through Radicale (decision `dec-sync`),
+see `docs/radicale-setup.md`.
 
 - **Phone site (view-only).** `mobile/` is a small website for phones that
   shows each group's schedule, To-Do list, Timeline and analytics without any

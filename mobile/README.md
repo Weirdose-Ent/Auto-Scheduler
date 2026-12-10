@@ -21,9 +21,9 @@ the desktop app.
    can get its own Access application on that path, with only that Group's
    people allowed.
 
-Schedule data is real today. To-Do, Timeline and Analytics show "nothing yet"
-until those features exist in the desktop app; the snapshot format already has
-room for them.
+The snapshot holds the schedule, To-Dos, Timeline and the last 30 days of saved
+post analytics (views and likes). Hook scores show "not enough data yet" until
+the formula is decided.
 
 ## Try it
 
@@ -48,5 +48,4 @@ engines not to index it.
 
 - The desktop app uploads automatically after each sync (needs a Cloudflare API
   token stored in the OS keychain).
-- Fill To-Dos, Timeline and Analytics (with hook scores) into the snapshot once
-  those features land.
+- Per-account totals and hook scores in the snapshot.

@@ -1,7 +1,16 @@
 import { invoke } from "@tauri-apps/api/core";
 
-export type Group = { id: string; name: string; server: string; customerId?: string | null };
-export type GroupWithKey = Group & { hasApiKey: boolean };
+export type Group = {
+  id: string;
+  name: string;
+  server: string;
+  customerId?: string | null;
+  calendarUrl?: string | null;
+  calendarUser?: string | null;
+  calendarPrefix?: string | null;
+};
+export type GroupWithKey = Group & { hasApiKey: boolean; hasCalendarPassword: boolean };
+export type SyncStatus = { enabled: boolean; lastSync?: string | null; error?: string | null };
 
 export type Account = {
   id: string;
@@ -24,7 +33,27 @@ export type Post = {
   integration: { id: string; providerIdentifier?: string; name?: string; picture?: string };
 };
 
-export type Media = { id: string; path: string };
+export type Media = { id: string; path: string; thumbnailTimestamp?: number };
+
+export type PlatformOptions = {
+  youtubePrivacy?: "public" | "unlisted" | "private";
+  youtubeMadeForKids?: boolean;
+  youtubeTags?: string[];
+  youtubeThumbnail?: Media | null;
+  tiktokPrivacy?: "PUBLIC_TO_EVERYONE" | "MUTUAL_FOLLOW_FRIENDS" | "FOLLOWER_OF_CREATOR" | "SELF_ONLY";
+  tiktokAllowComments?: boolean;
+  tiktokAllowDuet?: boolean;
+  tiktokAllowStitch?: boolean;
+  instagramPostType?: "post" | "story";
+  instagramCollaborators?: string[];
+  coverSeconds?: number | null;
+};
+
+export type AnalyticsSeries = {
+  label: string;
+  data: { total: string | number; date: string }[];
+  percentageChange?: number;
+};
 
 export type NewPost = {
   integrationIds: string[];
@@ -33,6 +62,55 @@ export type NewPost = {
   date: string;
   media: Media[];
   title?: string;
+  options?: PlatformOptions;
+};
+
+export type TodoStep = { title: string; done: boolean; action?: string | null };
+
+export type Todo = {
+  id: string;
+  title: string;
+  done: boolean;
+  due?: string | null;
+  assignee?: string | null;
+  notes?: string | null;
+  steps: TodoStep[];
+  timelineId?: string | null;
+  updatedAt?: string | null;
+};
+
+export type TimelineKind = "event" | "campaign" | "date";
+
+export type TimelineItem = {
+  id: string;
+  title: string;
+  kind: TimelineKind;
+  start: string;
+  end?: string | null;
+  notes?: string | null;
+  updatedAt?: string | null;
+};
+
+export type PostRow = {
+  postId: string;
+  accountId: string;
+  accountName?: string | null;
+  platform?: string | null;
+  published: string;
+  caption: string;
+  url?: string | null;
+  metrics: Record<string, number>;
+};
+export type PostTable = { refreshedAt?: string | null; labels: string[]; rows: PostRow[] };
+export type RefreshResult = { refreshedAt: string; accounts: number; posts: number; problems: string[] };
+export type ReauthItem = {
+  accountId: string;
+  name: string;
+  platform: string;
+  status: "expired" | "soon" | "ok";
+  connectedSince?: string | null;
+  due?: string | null;
+  daysLeft?: number | null;
 };
 
 export type Cached<T> = { data: T; offline: boolean; error?: string | null };
@@ -40,7 +118,9 @@ export type Cached<T> = { data: T; offline: boolean; error?: string | null };
 export const api = {
   listGroups: () => invoke<Group[]>("list_groups"),
   getGroup: (groupId: string) => invoke<GroupWithKey>("get_group", { groupId }),
-  saveGroup: (group: Group, apiKey?: string) => invoke<Group>("save_group", { group, apiKey }),
+  saveGroup: (group: Group, apiKey?: string, calendarPassword?: string) =>
+    invoke<Group>("save_group", { group, apiKey, calendarPassword }),
+  syncPlanner: (groupId: string) => invoke<SyncStatus>("sync_planner", { groupId }),
   deleteGroup: (groupId: string) => invoke<void>("delete_group", { groupId }),
   testConnection: (groupId: string) => invoke<boolean>("test_connection", { groupId }),
   listAccounts: (groupId: string) => invoke<Cached<Account[]>>("list_accounts", { groupId }),
@@ -51,6 +131,25 @@ export const api = {
   exportPhoneSite: (outDir: string) =>
     invoke<{ groups: number; offline: string[] }>("export_phone_site", { outDir }),
   uploadMedia: (groupId: string, path: string) => invoke<Media>("upload_media", { groupId, path }),
+  retryPost: (groupId: string, postId: string, when?: Date) =>
+    invoke<unknown>("retry_post", { groupId, postId, when: when?.toISOString() ?? null }),
+  retriedPosts: (groupId: string) => invoke<string[]>("retried_posts", { groupId }),
+  accountAnalytics: (groupId: string, accountId: string, days: number) =>
+    invoke<Cached<AnalyticsSeries[] | null>>("account_analytics", { groupId, accountId, days }),
+  postAnalytics: (groupId: string, postId: string, days: number) =>
+    invoke<AnalyticsSeries[] | null>("post_analytics", { groupId, postId, days }),
+  showWindow: () => invoke<void>("show_window"),
+  refreshAnalytics: (groupId: string) => invoke<RefreshResult>("refresh_analytics", { groupId }),
+  postMetricsTable: (groupId: string, days: number) => invoke<PostTable>("post_metrics_table", { groupId, days }),
+  exportPostsCsv: (groupId: string, days: number, path: string) => invoke<number>("export_posts_csv", { groupId, days, path }),
+  reauthStatus: (groupId: string) => invoke<ReauthItem[]>("reauth_status", { groupId }),
+  markReconnected: (groupId: string, accountId: string) => invoke<void>("mark_reconnected", { groupId, accountId }),
+  listTodos: (groupId: string) => invoke<Todo[]>("list_todos", { groupId }),
+  saveTodo: (groupId: string, todo: Todo) => invoke<Todo>("save_todo", { groupId, todo }),
+  deleteTodo: (groupId: string, todoId: string) => invoke<void>("delete_todo", { groupId, todoId }),
+  listTimeline: (groupId: string) => invoke<TimelineItem[]>("list_timeline", { groupId }),
+  saveTimelineItem: (groupId: string, item: TimelineItem) => invoke<TimelineItem>("save_timeline_item", { groupId, item }),
+  deleteTimelineItem: (groupId: string, itemId: string) => invoke<void>("delete_timeline_item", { groupId, itemId }),
 };
 
 export const PLATFORM_LABEL: Record<string, string> = {
@@ -62,3 +161,19 @@ export const PLATFORM_LABEL: Record<string, string> = {
 };
 
 export const platformName = (id?: string) => (id ? PLATFORM_LABEL[id] ?? id : "Unknown");
+
+/** Local date as YYYY-MM-DD. */
+export const isoDay = (d: Date) => {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+};
+
+export const STEP_ACTIONS: { id: string; label: string }[] = [
+  { id: "new-post", label: "New post" },
+  { id: "schedule", label: "Schedule" },
+  { id: "analytics", label: "Analytics" },
+  { id: "timeline", label: "Timeline" },
+  { id: "settings", label: "Settings" },
+];
+
+export const KIND_LABEL: Record<TimelineKind, string> = { event: "Event", campaign: "Campaign", date: "Important date" };

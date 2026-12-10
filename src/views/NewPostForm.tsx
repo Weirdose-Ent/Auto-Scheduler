@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { api, Account, Group, Media, platformName } from "../api";
+import { api, Account, Group, Media, PlatformOptions, platformName } from "../api";
 
 function toLocalInput(d: Date) {
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -23,6 +23,10 @@ export default function NewPostForm({
   const [when, setWhen] = useState(() => toLocalInput(new Date(Date.now() + 60 * 60 * 1000)));
   const [mode, setMode] = useState<"schedule" | "draft">("schedule");
   const [media, setMedia] = useState<Media[]>([]);
+  const [opts, setOpts] = useState<PlatformOptions>({ youtubePrivacy: "public", tiktokPrivacy: "PUBLIC_TO_EVERYONE", tiktokAllowComments: true, instagramPostType: "post" });
+  const [tagsText, setTagsText] = useState("");
+  const [collabText, setCollabText] = useState("");
+  const set = (patch: Partial<PlatformOptions>) => setOpts((o) => ({ ...o, ...patch }));
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -40,6 +44,23 @@ export default function NewPostForm({
   const picked = accounts.filter((a) => selected.includes(a.id));
   const needsTitle = picked.some((a) => a.identifier === "youtube");
   const hasTikTok = picked.some((a) => a.identifier === "tiktok");
+  const hasInstagram = picked.some((a) => a.identifier.startsWith("instagram"));
+  const isVideo = /\.(mp4|mov|m4v)$/i.test(media[0]?.path ?? "");
+  const splitList = (t: string) => t.split(",").map((x) => x.trim()).filter(Boolean);
+
+  async function pickThumbnail() {
+    const path = await open({ multiple: false, filters: [{ name: "Image", extensions: ["jpg", "jpeg", "png"] }] });
+    if (!path || Array.isArray(path)) return;
+    setBusy("Uploading…");
+    setError(null);
+    try {
+      set({ youtubeThumbnail: await api.uploadMedia(group.id, path) });
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(null);
+    }
+  }
 
   async function pickVideo() {
     const path = await open({
@@ -70,6 +91,12 @@ export default function NewPostForm({
         date: new Date(when).toISOString(),
         media,
         title: title || undefined,
+        options: {
+          ...opts,
+          youtubeTags: splitList(tagsText),
+          instagramCollaborators: splitList(collabText),
+          coverSeconds: isVideo ? opts.coverSeconds ?? null : null,
+        },
       });
       onCreated();
     } catch (e) {
@@ -111,10 +138,17 @@ export default function NewPostForm({
         </div>
       </div>
 
-      {needsTitle && (
-        <label className="field">
-          <span>YouTube title</span>
-          <input value={title} maxLength={100} onChange={(e) => setTitle(e.target.value)} placeholder="Defaults to the first line of the caption" />
+      {isVideo && (hasInstagram || hasTikTok) && (
+        <label className="field narrow">
+          <span>Cover frame (seconds into the video, Instagram and TikTok)</span>
+          <input
+            type="number"
+            min={0}
+            step={0.1}
+            value={opts.coverSeconds ?? ""}
+            onChange={(e) => set({ coverSeconds: e.target.value === "" ? null : Number(e.target.value) })}
+            placeholder="First frame"
+          />
         </label>
       )}
 
@@ -137,8 +171,87 @@ export default function NewPostForm({
         </label>
       </div>
 
+      {needsTitle && (
+        <fieldset className="platform">
+          <legend>YouTube</legend>
+          <label className="field">
+            <span>Title</span>
+            <input value={title} maxLength={100} onChange={(e) => setTitle(e.target.value)} placeholder="Defaults to the first line of the caption" />
+          </label>
+          <div className="row">
+            <label className="field">
+              <span>Visibility</span>
+              <select value={opts.youtubePrivacy} onChange={(e) => set({ youtubePrivacy: e.target.value as PlatformOptions["youtubePrivacy"] })}>
+                <option value="public">Public</option>
+                <option value="unlisted">Unlisted</option>
+                <option value="private">Private</option>
+              </select>
+            </label>
+            <label className="field">
+              <span>Tags (comma separated)</span>
+              <input value={tagsText} onChange={(e) => setTagsText(e.target.value)} placeholder="shorts, music" />
+            </label>
+          </div>
+          <div className="row">
+            <label className="check">
+              <input type="checkbox" checked={!!opts.youtubeMadeForKids} onChange={(e) => set({ youtubeMadeForKids: e.target.checked })} />
+              Made for kids
+            </label>
+            <button onClick={pickThumbnail} disabled={!!busy}>
+              {opts.youtubeThumbnail ? "Replace thumbnail" : "Add thumbnail image"}
+            </button>
+            {opts.youtubeThumbnail && <span className="muted ellipsis">{opts.youtubeThumbnail.path.split("/").pop()}</span>}
+          </div>
+        </fieldset>
+      )}
+
       {hasTikTok && (
-        <p className="note">TikTok posts go to the account's TikTok inbox as a draft. The owner finishes and posts them within 24 hours.</p>
+        <fieldset className="platform">
+          <legend>TikTok</legend>
+          <label className="field">
+            <span>Who can view</span>
+            <select value={opts.tiktokPrivacy} onChange={(e) => set({ tiktokPrivacy: e.target.value as PlatformOptions["tiktokPrivacy"] })}>
+              <option value="PUBLIC_TO_EVERYONE">Everyone</option>
+              <option value="FOLLOWER_OF_CREATOR">Followers</option>
+              <option value="MUTUAL_FOLLOW_FRIENDS">Friends</option>
+              <option value="SELF_ONLY">Only me</option>
+            </select>
+          </label>
+          <div className="row">
+            <label className="check">
+              <input type="checkbox" checked={opts.tiktokAllowComments ?? true} onChange={(e) => set({ tiktokAllowComments: e.target.checked })} />
+              Comments
+            </label>
+            <label className="check">
+              <input type="checkbox" checked={!!opts.tiktokAllowDuet} onChange={(e) => set({ tiktokAllowDuet: e.target.checked })} />
+              Duet
+            </label>
+            <label className="check">
+              <input type="checkbox" checked={!!opts.tiktokAllowStitch} onChange={(e) => set({ tiktokAllowStitch: e.target.checked })} />
+              Stitch
+            </label>
+          </div>
+          <p className="note">TikTok posts go to the account's TikTok inbox as a draft. The owner finishes and posts them within 24 hours.</p>
+        </fieldset>
+      )}
+
+      {hasInstagram && (
+        <fieldset className="platform">
+          <legend>Instagram</legend>
+          <div className="row">
+            <label className="field">
+              <span>Post as</span>
+              <select value={opts.instagramPostType} onChange={(e) => set({ instagramPostType: e.target.value as "post" | "story" })}>
+                <option value="post">Reel / post</option>
+                <option value="story">Story</option>
+              </select>
+            </label>
+            <label className="field">
+              <span>Collaborators (usernames, comma separated)</span>
+              <input value={collabText} onChange={(e) => setCollabText(e.target.value)} placeholder="@someone" />
+            </label>
+          </div>
+        </fieldset>
       )}
       {error && <div className="banner error">{error}</div>}
 

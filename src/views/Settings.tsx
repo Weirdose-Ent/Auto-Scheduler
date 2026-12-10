@@ -1,9 +1,59 @@
 import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
+import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { api, Group } from "../api";
+import { applyShortcut, SHORTCUT_LABEL, shortcutWanted } from "../lib/shortcut";
+
+function ThisComputer() {
+  const [autostart, setAutostart] = useState(false);
+  const [shortcut, setShortcut] = useState(shortcutWanted());
+  const [msg, setMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    isEnabled().then(setAutostart).catch(() => setAutostart(false));
+  }, []);
+
+  return (
+    <div className="panel">
+      <h2>This computer</h2>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={autostart}
+          onChange={async (e) => {
+            const on = e.target.checked;
+            try {
+              await (on ? enable() : disable());
+              setAutostart(on);
+            } catch (err) {
+              setMsg(String(err));
+            }
+          }}
+        />
+        Open at login (starts quietly in the menu bar / system tray)
+      </label>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={shortcut}
+          onChange={async (e) => {
+            const on = e.target.checked;
+            const err = await applyShortcut(on);
+            setShortcut(on);
+            setMsg(err ? `That shortcut is taken by another app: ${err}` : null);
+          }}
+        />
+        Open from anywhere with {SHORTCUT_LABEL}
+      </label>
+      <p className="note">Closing the window keeps Auto Scheduler in the menu bar / system tray. Use Quit from its icon to close it fully.</p>
+      {msg && <div className="banner error">{msg}</div>}
+    </div>
+  );
+}
 
 const DEFAULT_SERVER = "https://postiz.weirdose.com";
-const blank: Group = { id: "", name: "", server: DEFAULT_SERVER, customerId: "" };
+const DEFAULT_CALENDAR = "https://cal.weirdose.com/team";
+const blank: Group = { id: "", name: "", server: DEFAULT_SERVER, customerId: "", calendarUrl: "", calendarUser: "", calendarPrefix: null };
 
 export default function Settings({
   groups,
@@ -17,26 +67,40 @@ export default function Settings({
   const [editing, setEditing] = useState<Group>(blank);
   const [apiKey, setApiKey] = useState("");
   const [hasKey, setHasKey] = useState(false);
+  const [calPass, setCalPass] = useState("");
+  const [hasCalPass, setHasCalPass] = useState(false);
   const [msg, setMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [phoneMsg, setPhoneMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
 
   useEffect(() => {
-    if (!editing.id) return setHasKey(false);
-    api.getGroup(editing.id).then((g) => setHasKey(g.hasApiKey)).catch(() => setHasKey(false));
+    if (!editing.id) {
+      setHasKey(false);
+      setHasCalPass(false);
+      return;
+    }
+    api
+      .getGroup(editing.id)
+      .then((g) => {
+        setHasKey(g.hasApiKey);
+        setHasCalPass(g.hasCalendarPassword);
+      })
+      .catch(() => setHasKey(false));
   }, [editing.id]);
 
   function edit(g: Group) {
-    setEditing({ ...g, customerId: g.customerId ?? "" });
+    setEditing({ ...g, customerId: g.customerId ?? "", calendarUrl: g.calendarUrl ?? "", calendarUser: g.calendarUser ?? "" });
     setApiKey("");
+    setCalPass("");
     setMsg(null);
   }
 
   async function save() {
     setMsg(null);
     try {
-      const saved = await api.saveGroup(editing, apiKey || undefined);
-      setEditing(saved);
+      const saved = await api.saveGroup(editing, apiKey || undefined, calPass || undefined);
+      setEditing({ ...saved, customerId: saved.customerId ?? "", calendarUrl: saved.calendarUrl ?? "", calendarUser: saved.calendarUser ?? "" });
       setApiKey("");
+      setCalPass("");
       setMsg({ kind: "ok", text: "Saved." });
       onChanged();
     } catch (e) {
@@ -83,6 +147,9 @@ export default function Settings({
         </div>
       </header>
 
+      <ThisComputer />
+
+      <h2 className="section-title">Groups</h2>
       <div className="settings">
         <div className="group-list">
           {groups.map((g) => (
@@ -123,6 +190,41 @@ export default function Settings({
               placeholder={hasKey ? "Leave blank to keep the saved key" : "Postiz → Settings → Public API"}
             />
           </label>
+          <fieldset className="platform">
+            <legend>Shared To-Do list and Timeline (Radicale)</legend>
+            <p className="note">
+              Leave blank to keep To-Dos and the Timeline on this computer only. Each person uses their own Radicale login.
+            </p>
+            <label className="field">
+              <span>Calendar address</span>
+              <input
+                value={editing.calendarUrl ?? ""}
+                onChange={(e) => setEditing({ ...editing, calendarUrl: e.target.value })}
+                placeholder={DEFAULT_CALENDAR}
+              />
+            </label>
+            <div className="row">
+              <label className="field">
+                <span>Username</span>
+                <input value={editing.calendarUser ?? ""} onChange={(e) => setEditing({ ...editing, calendarUser: e.target.value })} />
+              </label>
+              <label className="field">
+                <span>Password {hasCalPass && <em className="muted">(saved in Keychain)</em>}</span>
+                <input
+                  type="password"
+                  value={calPass}
+                  onChange={(e) => setCalPass(e.target.value)}
+                  placeholder={hasCalPass ? "Leave blank to keep it" : ""}
+                />
+              </label>
+            </div>
+            {editing.calendarPrefix && (
+              <p className="note">
+                Calendars: {editing.calendarPrefix}-todo and {editing.calendarPrefix}-timeline (also visible in Apple Calendar and
+                Reminders).
+              </p>
+            )}
+          </fieldset>
           {msg && <div className={`banner ${msg.kind === "ok" ? "ok" : "error"}`}>{msg.text}</div>}
           <div className="row end">
             {editing.id && (

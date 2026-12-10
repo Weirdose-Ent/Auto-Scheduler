@@ -19,13 +19,18 @@ const STATE_LABEL: Record<string, string> = {
   DRAFT: "Draft",
 };
 
-export default function Schedule({ group }: { group: Group }) {
+export default function Schedule({ group, composeNonce = 0 }: { group: Group; composeNonce?: number }) {
   const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
   const [posts, setPosts] = useState<Post[]>([]);
   const [offline, setOffline] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [composing, setComposing] = useState(false);
+  const [composing, setComposing] = useState(composeNonce > 0);
+  useEffect(() => {
+    if (composeNonce > 0) setComposing(true);
+  }, [composeNonce]);
+  const [retried, setRetried] = useState<string[]>([]);
+  const [retrying, setRetrying] = useState<string | null>(null);
 
   const weekEnd = useMemo(() => new Date(weekStart.getTime() + 7 * DAY - 1), [weekStart]);
 
@@ -34,6 +39,7 @@ export default function Schedule({ group }: { group: Group }) {
     setError(null);
     try {
       const res = await api.listPosts(group.id, weekStart, weekEnd);
+      setRetried(await api.retriedPosts(group.id));
       setPosts(res.data);
       setOffline(res.offline ? res.error ?? "Postiz is offline" : null);
     } catch (e) {
@@ -61,6 +67,20 @@ export default function Schedule({ group }: { group: Group }) {
       load();
     } catch (e) {
       setError(String(e));
+    }
+  }
+
+  async function retry(p: Post) {
+    if (!confirm(`Send this post to ${platformName(p.integration.providerIdentifier)} again now?`)) return;
+    setRetrying(p.id);
+    setError(null);
+    try {
+      await api.retryPost(group.id, p.id);
+      await load();
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setRetrying(null);
     }
   }
 
@@ -128,6 +148,14 @@ export default function Schedule({ group }: { group: Group }) {
                         View
                       </button>
                     )}
+                    {p.state === "ERROR" &&
+                      (retried.includes(p.id) ? (
+                        <span className="muted">Retried</span>
+                      ) : (
+                        <button className="link" onClick={() => retry(p)} disabled={retrying === p.id}>
+                          {retrying === p.id ? "Sending…" : "Retry"}
+                        </button>
+                      ))}
                     {(p.state === "QUEUE" || p.state === "DRAFT") && (
                       <button className="link" onClick={() => remove(p)}>
                         Delete
