@@ -36,6 +36,9 @@ pub struct Integration {
     pub disabled: bool,
     #[serde(default)]
     pub profile: Option<String>,
+    /// Postiz sets this when the platform sign-in has expired.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub refresh_needed: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -414,7 +417,7 @@ mod tests {
     use super::*;
 
     fn integ(id: &str, identifier: &str) -> Integration {
-        Integration { id: id.into(), name: id.into(), identifier: identifier.into(), picture: None, disabled: false, profile: None }
+        Integration { id: id.into(), name: id.into(), identifier: identifier.into(), picture: None, disabled: false, profile: None, refresh_needed: false }
     }
 
     #[test]

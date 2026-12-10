@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { applyShortcut, shortcutWanted } from "./lib/shortcut";
 import { api, Group } from "./api";
 import Analytics from "./views/Analytics";
+import ReauthBanner from "./views/ReauthBanner";
 import Schedule from "./views/Schedule";
 import Settings from "./views/Settings";
 import Timeline from "./views/Timeline";
@@ -92,6 +93,7 @@ export default function App() {
         </nav>
       </aside>
       <main className="content">
+        {active && <ReauthBanner key={active.id} group={active} />}
         {view === "settings" && <Settings groups={groups} onChanged={reloadGroups} activeId={activeId} />}
         {view === "analytics" && active && <Analytics key={active.id} group={active} />}
         {view === "todo" && active && <Todos key={active.id} group={active} onNavigate={navigate} />}

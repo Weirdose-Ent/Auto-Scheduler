@@ -31,7 +31,24 @@ Full requirements and the phase plan live in the Obsidian vault (`Auto Scheduler
 - **Analytics.** Per-account numbers from Postiz for 7, 30 or 90 days, with the
   change against the previous period. Kept per group for offline viewing.
 
-To-Do and Timeline are placeholders for later steps (they wait on the sync decision).
+- **Analytics history.** Every 6 hours while the app is open (and on
+  "Refresh now"), account and per-post numbers are saved into a small SQLite
+  file in each group's own folder, so history builds up and works offline. The
+  Posts tab is a sortable per-post table with a platform filter and CSV export.
+- **To-Do list.** To-Dos with due date, who, notes and steps. A step can open a
+  screen in the app (e.g. New post). Filters: open, due today, done.
+- **Timeline.** Campaigns (date ranges), events and important dates, shown
+  month by month next to To-Dos with due dates and scheduled posts.
+- **Sign-in reminders.** A banner warns 7 days before an account's sign-in runs
+  out (YouTube: every 30 days) and when Postiz says an account needs
+  reconnecting.
+- **Easy access.** Menu bar / tray icon (Open, New post, Today's To-Dos, Quit),
+  Cmd/Ctrl+Shift+Space from anywhere, optional open at login. Closing the window
+  keeps the app running in the tray.
+
+To-Dos and the Timeline are saved per group on each computer for now. Shared
+sync between everyone's installs goes through Radicale (decision `dec-sync`),
+see `docs/radicale-setup.md`.
 
 ## How it talks to Postiz
 

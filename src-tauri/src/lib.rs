@@ -1,7 +1,9 @@
 mod commands;
 mod groups;
+mod metrics;
 mod planner;
 mod postiz;
+mod reauth;
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -29,6 +31,7 @@ pub fn run() {
         .setup(|app| {
             let root = app.path().app_data_dir()?;
             app.manage(commands::AppState { store: groups::GroupStore::new(root) });
+            metrics::start_background_refresh(app.handle().clone());
 
             // Menu bar (macOS) / system tray (Windows) icon: one click opens the app.
             let open = MenuItem::with_id(app, "open", "Open Auto Scheduler", true, None::<&str>)?;
@@ -99,6 +102,12 @@ pub fn run() {
             planner::list_timeline,
             planner::save_timeline_item,
             planner::delete_timeline_item,
+            metrics::refresh_analytics,
+            metrics::post_metrics_table,
+            metrics::account_history,
+            metrics::export_posts_csv,
+            reauth::reauth_status,
+            reauth::mark_reconnected,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -82,6 +82,28 @@ export type TimelineItem = {
   updatedAt?: string | null;
 };
 
+export type PostRow = {
+  postId: string;
+  accountId: string;
+  accountName?: string | null;
+  platform?: string | null;
+  published: string;
+  caption: string;
+  url?: string | null;
+  metrics: Record<string, number>;
+};
+export type PostTable = { refreshedAt?: string | null; labels: string[]; rows: PostRow[] };
+export type RefreshResult = { refreshedAt: string; accounts: number; posts: number; problems: string[] };
+export type ReauthItem = {
+  accountId: string;
+  name: string;
+  platform: string;
+  status: "expired" | "soon" | "ok";
+  connectedSince?: string | null;
+  due?: string | null;
+  daysLeft?: number | null;
+};
+
 export type Cached<T> = { data: T; offline: boolean; error?: string | null };
 
 export const api = {
@@ -104,6 +126,11 @@ export const api = {
   postAnalytics: (groupId: string, postId: string, days: number) =>
     invoke<AnalyticsSeries[] | null>("post_analytics", { groupId, postId, days }),
   showWindow: () => invoke<void>("show_window"),
+  refreshAnalytics: (groupId: string) => invoke<RefreshResult>("refresh_analytics", { groupId }),
+  postMetricsTable: (groupId: string, days: number) => invoke<PostTable>("post_metrics_table", { groupId, days }),
+  exportPostsCsv: (groupId: string, days: number, path: string) => invoke<number>("export_posts_csv", { groupId, days, path }),
+  reauthStatus: (groupId: string) => invoke<ReauthItem[]>("reauth_status", { groupId }),
+  markReconnected: (groupId: string, accountId: string) => invoke<void>("mark_reconnected", { groupId, accountId }),
   listTodos: (groupId: string) => invoke<Todo[]>("list_todos", { groupId }),
   saveTodo: (groupId: string, todo: Todo) => invoke<Todo>("save_todo", { groupId, todo }),
   deleteTodo: (groupId: string, todoId: string) => invoke<void>("delete_todo", { groupId, todoId }),

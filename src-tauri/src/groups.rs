@@ -157,7 +157,7 @@ mod tests {
     use crate::postiz::PostIntegration;
 
     fn integ(id: &str) -> Integration {
-        Integration { id: id.into(), name: id.into(), identifier: "instagram".into(), picture: None, disabled: false, profile: None }
+        Integration { id: id.into(), name: id.into(), identifier: "instagram".into(), picture: None, disabled: false, profile: None, refresh_needed: false }
     }
     fn post(id: &str, acct: &str) -> Post {
         Post {
