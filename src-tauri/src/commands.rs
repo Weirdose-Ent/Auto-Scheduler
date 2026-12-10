@@ -240,3 +240,14 @@ pub async fn post_analytics(state: State<'_, AppState>, group_id: String, post_i
     cached_post(&state, &group_id, &post_id)?;
     client.post_analytics(&post_id, days).await.map_err(|e| e.to_string())
 }
+
+/// Shows and focuses the main window (used by the global shortcut).
+#[tauri::command]
+pub fn show_window(app: tauri::AppHandle) {
+    use tauri::Manager;
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}

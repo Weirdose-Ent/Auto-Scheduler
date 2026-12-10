@@ -1,0 +1,230 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { api, Group, isoDay, KIND_LABEL, platformName, Post, TimelineItem, TimelineKind, Todo } from "../api";
+
+const blank = (start: string): TimelineItem => ({ id: "", title: "", kind: "event", start, end: null, notes: null });
+
+const monthStart = (d: Date) => new Date(d.getFullYear(), d.getMonth(), 1);
+const addMonths = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth() + n, 1);
+
+type Row =
+  | { type: "item"; item: TimelineItem }
+  | { type: "todo"; todo: Todo }
+  | { type: "post"; post: Post };
+
+export default function Timeline({ group, onNavigate }: { group: Group; onNavigate: (to: string) => void }) {
+  const [month, setMonth] = useState(() => monthStart(new Date()));
+  const [items, setItems] = useState<TimelineItem[]>([]);
+  const [todos, setTodos] = useState<Todo[]>([]);
+  const [posts, setPosts] = useState<Post[]>([]);
+  const [postsNote, setPostsNote] = useState<string | null>(null);
+  const [editing, setEditing] = useState<TimelineItem | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const first = isoDay(month);
+  const last = isoDay(new Date(month.getFullYear(), month.getMonth() + 1, 0));
+
+  const load = useCallback(async () => {
+    setError(null);
+    try {
+      setItems(await api.listTimeline(group.id));
+      setTodos(await api.listTodos(group.id));
+    } catch (e) {
+      setError(String(e));
+    }
+    try {
+      const end = new Date(month.getFullYear(), month.getMonth() + 1, 1);
+      const r = await api.listPosts(group.id, month, new Date(end.getTime() - 1));
+      setPosts(r.data);
+      setPostsNote(r.offline ? "Scheduled posts are from the last saved copy." : null);
+    } catch {
+      setPosts([]);
+      setPostsNote("Scheduled posts can't be shown until a Postiz key is added for this group.");
+    }
+  }, [group.id, month]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const campaigns = items.filter((i) => i.kind === "campaign" && i.start <= last && (i.end ?? i.start) >= first);
+
+  const days = useMemo(() => {
+    const map = new Map<string, Row[]>();
+    const add = (day: string, row: Row) => {
+      if (day < first || day > last) return;
+      map.set(day, [...(map.get(day) ?? []), row]);
+    };
+    items.filter((i) => i.kind !== "campaign").forEach((item) => add(item.start, { type: "item", item }));
+    items.filter((i) => i.kind === "campaign").forEach((item) => add(item.start, { type: "item", item }));
+    todos.filter((t) => t.due && !t.done).forEach((todo) => add(todo.due!, { type: "todo", todo }));
+    posts.forEach((post) => add(isoDay(new Date(post.publishDate)), { type: "post", post }));
+    return [...map.entries()].sort(([a], [b]) => a.localeCompare(b));
+  }, [items, todos, posts, first, last]);
+
+  async function save(i: TimelineItem) {
+    setError(null);
+    try {
+      await api.saveTimelineItem(group.id, i);
+      setEditing(null);
+      load();
+    } catch (e) {
+      setError(String(e));
+    }
+  }
+
+  async function remove(i: TimelineItem) {
+    if (!confirm(`Delete "${i.title}"? Its To-Dos are kept.`)) return;
+    await api.deleteTimelineItem(group.id, i.id);
+    setEditing(null);
+    load();
+  }
+
+  const today = isoDay(new Date());
+  const todosFor = (id: string) => todos.filter((t) => t.timelineId === id);
+
+  return (
+    <section>
+      <header className="view-head">
+        <div>
+          <h1>Timeline</h1>
+          <p className="muted">{group.name}</p>
+        </div>
+        <div className="row">
+          <button onClick={() => setMonth(addMonths(month, -1))}>‹</button>
+          <button onClick={() => setMonth(monthStart(new Date()))}>This month</button>
+          <button onClick={() => setMonth(addMonths(month, 1))}>›</button>
+          <span className="range">{month.toLocaleDateString(undefined, { month: "long", year: "numeric" })}</span>
+          <button className="primary" onClick={() => setEditing(blank(today >= first && today <= last ? today : first))}>
+            Add to Timeline
+          </button>
+        </div>
+      </header>
+
+      {error && <div className="banner error">{error}</div>}
+      {postsNote && <div className="banner warn">{postsNote}</div>}
+      {editing && <ItemForm item={editing} onCancel={() => setEditing(null)} onSave={save} onDelete={editing.id ? () => remove(editing) : undefined} />}
+
+      {campaigns.length > 0 && (
+        <div className="campaigns">
+          {campaigns.map((c) => (
+            <button key={c.id} className="campaign" onClick={() => setEditing(c)}>
+              <strong>{c.title}</strong>
+              <span className="muted">
+                {c.start}
+                {c.end && c.end !== c.start ? ` → ${c.end}` : ""}
+              </span>
+              {todosFor(c.id).length > 0 && (
+                <span className="muted">
+                  {todosFor(c.id).filter((t) => t.done).length}/{todosFor(c.id).length} To-Dos done
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {days.length === 0 && (
+        <div className="empty">
+          <h2>Nothing this month yet</h2>
+          <p>Add campaigns, events and important dates. To-Dos with a due date and scheduled posts show up here too.</p>
+        </div>
+      )}
+
+      <div className="agenda">
+        {days.map(([day, rows]) => (
+          <div key={day} className={day === today ? "agenda-day today" : "agenda-day"}>
+            <div className="agenda-date">
+              {new Date(day + "T00:00:00").toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })}
+            </div>
+            <div className="agenda-rows">
+              {rows.map((r, i) =>
+                r.type === "item" ? (
+                  <button key={i} className={`agenda-row kind-${r.item.kind}`} onClick={() => setEditing(r.item)}>
+                    <span className="chip">{r.item.kind === "campaign" ? "Campaign starts" : KIND_LABEL[r.item.kind]}</span>
+                    {r.item.title}
+                  </button>
+                ) : r.type === "todo" ? (
+                  <button key={i} className="agenda-row kind-todo" onClick={() => onNavigate("todo")}>
+                    <span className="chip">To-Do</span>
+                    {r.todo.title}
+                    {r.todo.assignee && <span className="muted"> · {r.todo.assignee}</span>}
+                  </button>
+                ) : (
+                  <button key={i} className={`agenda-row kind-post state-${r.post.state.toLowerCase()}`} onClick={() => onNavigate("schedule")}>
+                    <span className="chip">{platformName(r.post.integration.providerIdentifier)}</span>
+                    {new Date(r.post.publishDate).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })} ·{" "}
+                    {r.post.content.replace(/<[^>]+>/g, "").slice(0, 60) || "Post"}
+                  </button>
+                ),
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function ItemForm({
+  item,
+  onSave,
+  onCancel,
+  onDelete,
+}: {
+  item: TimelineItem;
+  onSave: (i: TimelineItem) => void;
+  onCancel: () => void;
+  onDelete?: () => void;
+}) {
+  const [i, setI] = useState<TimelineItem>(item);
+  const set = (patch: Partial<TimelineItem>) => setI((x) => ({ ...x, ...patch }));
+  return (
+    <div className="panel">
+      <div className="panel-head">
+        <h2>{item.id ? "Edit" : "Add to Timeline"}</h2>
+        <button className="link" onClick={onCancel}>
+          Close
+        </button>
+      </div>
+      <div className="row">
+        <label className="field">
+          <span>What</span>
+          <input autoFocus value={i.title} onChange={(e) => set({ title: e.target.value })} placeholder="e.g. Winter merch drop" />
+        </label>
+        <label className="field">
+          <span>Type</span>
+          <select value={i.kind} onChange={(e) => set({ kind: e.target.value as TimelineKind })}>
+            <option value="event">Event</option>
+            <option value="campaign">Campaign</option>
+            <option value="date">Important date</option>
+          </select>
+        </label>
+      </div>
+      <div className="row">
+        <label className="field">
+          <span>{i.kind === "campaign" ? "Starts" : "Date"}</span>
+          <input type="date" value={i.start} onChange={(e) => set({ start: e.target.value })} />
+        </label>
+        <label className="field">
+          <span>Ends (optional)</span>
+          <input type="date" value={i.end ?? ""} min={i.start} onChange={(e) => set({ end: e.target.value || null })} />
+        </label>
+      </div>
+      <label className="field">
+        <span>Notes</span>
+        <textarea rows={2} value={i.notes ?? ""} onChange={(e) => set({ notes: e.target.value })} />
+      </label>
+      <div className="row end">
+        {onDelete && (
+          <button className="danger" onClick={onDelete}>
+            Delete
+          </button>
+        )}
+        <button onClick={onCancel}>Cancel</button>
+        <button className="primary" onClick={() => onSave(i)} disabled={!i.title.trim() || !i.start}>
+          Save
+        </button>
+      </div>
+    </div>
+  );
+}

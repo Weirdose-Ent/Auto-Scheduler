@@ -128,3 +128,31 @@ fieldset.platform legend { font-weight: 600; padding: 0 4px; }
 .up { color: var(--ok); }
 .down { color: var(--error); }
 .spark { width: 100%; height: 36px; color: var(--accent); }
+
+.section-title { margin: 8px 0 10px; }
+.todo-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; max-width: 760px; }
+.todo { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; display: grid; gap: 6px; }
+.todo.done .todo-title { color: var(--muted); text-decoration: line-through; }
+.check.big { font-size: 15px; font-weight: 600; }
+.todo-meta { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12px; padding-left: 22px; }
+.due { color: var(--muted); }
+.due.overdue { color: var(--error); font-weight: 600; }
+.steps { margin: 0; padding-left: 40px; display: grid; gap: 4px; }
+.steps li { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+.struck { text-decoration: line-through; color: var(--muted); }
+.step-edit input { flex: 2; }
+.step-edit select { flex: 1; }
+.campaigns { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+.campaign { display: grid; gap: 2px; text-align: left; border-left: 3px solid var(--accent); min-width: 200px; }
+.agenda { display: grid; gap: 6px; max-width: 860px; }
+.agenda-day { display: grid; grid-template-columns: 120px 1fr; gap: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; }
+.agenda-day.today { border-color: var(--accent); }
+.agenda-date { font-weight: 600; font-size: 13px; padding-top: 4px; }
+.agenda-rows { display: grid; gap: 4px; }
+.agenda-row { text-align: left; border: none; border-left: 3px solid var(--line); border-radius: 4px; padding: 4px 8px; display: flex; gap: 8px; align-items: center; }
+.agenda-row.kind-campaign { border-left-color: var(--accent); }
+.agenda-row.kind-event { border-left-color: #2f80ed; }
+.agenda-row.kind-date { border-left-color: var(--warn); }
+.agenda-row.kind-todo { border-left-color: var(--ok); }
+.agenda-row.kind-post { border-left-color: var(--muted); }
+.agenda-row.state-error { border-left-color: var(--error); }

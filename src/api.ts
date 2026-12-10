@@ -56,6 +56,32 @@ export type NewPost = {
   options?: PlatformOptions;
 };
 
+export type TodoStep = { title: string; done: boolean; action?: string | null };
+
+export type Todo = {
+  id: string;
+  title: string;
+  done: boolean;
+  due?: string | null;
+  assignee?: string | null;
+  notes?: string | null;
+  steps: TodoStep[];
+  timelineId?: string | null;
+  updatedAt?: string | null;
+};
+
+export type TimelineKind = "event" | "campaign" | "date";
+
+export type TimelineItem = {
+  id: string;
+  title: string;
+  kind: TimelineKind;
+  start: string;
+  end?: string | null;
+  notes?: string | null;
+  updatedAt?: string | null;
+};
+
 export type Cached<T> = { data: T; offline: boolean; error?: string | null };
 
 export const api = {
@@ -77,6 +103,13 @@ export const api = {
     invoke<Cached<AnalyticsSeries[] | null>>("account_analytics", { groupId, accountId, days }),
   postAnalytics: (groupId: string, postId: string, days: number) =>
     invoke<AnalyticsSeries[] | null>("post_analytics", { groupId, postId, days }),
+  showWindow: () => invoke<void>("show_window"),
+  listTodos: (groupId: string) => invoke<Todo[]>("list_todos", { groupId }),
+  saveTodo: (groupId: string, todo: Todo) => invoke<Todo>("save_todo", { groupId, todo }),
+  deleteTodo: (groupId: string, todoId: string) => invoke<void>("delete_todo", { groupId, todoId }),
+  listTimeline: (groupId: string) => invoke<TimelineItem[]>("list_timeline", { groupId }),
+  saveTimelineItem: (groupId: string, item: TimelineItem) => invoke<TimelineItem>("save_timeline_item", { groupId, item }),
+  deleteTimelineItem: (groupId: string, itemId: string) => invoke<void>("delete_timeline_item", { groupId, itemId }),
 };
 
 export const PLATFORM_LABEL: Record<string, string> = {
@@ -88,3 +121,19 @@ export const PLATFORM_LABEL: Record<string, string> = {
 };
 
 export const platformName = (id?: string) => (id ? PLATFORM_LABEL[id] ?? id : "Unknown");
+
+/** Local date as YYYY-MM-DD. */
+export const isoDay = (d: Date) => {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+};
+
+export const STEP_ACTIONS: { id: string; label: string }[] = [
+  { id: "new-post", label: "New post" },
+  { id: "schedule", label: "Schedule" },
+  { id: "analytics", label: "Analytics" },
+  { id: "timeline", label: "Timeline" },
+  { id: "settings", label: "Settings" },
+];
+
+export const KIND_LABEL: Record<TimelineKind, string> = { event: "Event", campaign: "Campaign", date: "Important date" };

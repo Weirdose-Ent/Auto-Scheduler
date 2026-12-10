@@ -1,5 +1,54 @@
 import { useEffect, useState } from "react";
+import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { api, Group } from "../api";
+import { applyShortcut, SHORTCUT_LABEL, shortcutWanted } from "../lib/shortcut";
+
+function ThisComputer() {
+  const [autostart, setAutostart] = useState(false);
+  const [shortcut, setShortcut] = useState(shortcutWanted());
+  const [msg, setMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    isEnabled().then(setAutostart).catch(() => setAutostart(false));
+  }, []);
+
+  return (
+    <div className="panel">
+      <h2>This computer</h2>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={autostart}
+          onChange={async (e) => {
+            const on = e.target.checked;
+            try {
+              await (on ? enable() : disable());
+              setAutostart(on);
+            } catch (err) {
+              setMsg(String(err));
+            }
+          }}
+        />
+        Open at login (starts quietly in the menu bar / system tray)
+      </label>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={shortcut}
+          onChange={async (e) => {
+            const on = e.target.checked;
+            const err = await applyShortcut(on);
+            setShortcut(on);
+            setMsg(err ? `That shortcut is taken by another app: ${err}` : null);
+          }}
+        />
+        Open from anywhere with {SHORTCUT_LABEL}
+      </label>
+      <p className="note">Closing the window keeps Auto Scheduler in the menu bar / system tray. Use Quit from its icon to close it fully.</p>
+      {msg && <div className="banner error">{msg}</div>}
+    </div>
+  );
+}
 
 const DEFAULT_SERVER = "https://postiz.weirdose.com";
 const blank: Group = { id: "", name: "", server: DEFAULT_SERVER, customerId: "" };
@@ -68,6 +117,9 @@ export default function Settings({
         </div>
       </header>
 
+      <ThisComputer />
+
+      <h2 className="section-title">Groups</h2>
       <div className="settings">
         <div className="group-list">
           {groups.map((g) => (

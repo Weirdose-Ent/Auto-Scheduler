@@ -1,18 +1,81 @@
 mod commands;
 mod groups;
+mod planner;
 mod postiz;
 
-use tauri::Manager;
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Emitter, Manager, WindowEvent};
+
+/// Brings the main window to the front (from the tray, the shortcut or a second launch).
+fn show_main(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec!["--hidden"]),
+        ))
         .setup(|app| {
             let root = app.path().app_data_dir()?;
             app.manage(commands::AppState { store: groups::GroupStore::new(root) });
+
+            // Menu bar (macOS) / system tray (Windows) icon: one click opens the app.
+            let open = MenuItem::with_id(app, "open", "Open Auto Scheduler", true, None::<&str>)?;
+            let new_post = MenuItem::with_id(app, "new-post", "New post…", true, None::<&str>)?;
+            let todos = MenuItem::with_id(app, "todos", "Today's To-Dos", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&open, &new_post, &todos, &quit])?;
+            TrayIconBuilder::with_id("main")
+                .icon(app.default_window_icon().cloned().expect("app icon"))
+                .tooltip("Auto Scheduler")
+                .menu(&menu)
+                .show_menu_on_left_click(false)
+                .on_menu_event(|app, event| match event.id().as_ref() {
+                    "quit" => app.exit(0),
+                    "new-post" => {
+                        show_main(app);
+                        let _ = app.emit("navigate", "new-post");
+                    }
+                    "todos" => {
+                        show_main(app);
+                        let _ = app.emit("navigate", "todo");
+                    }
+                    _ => show_main(app),
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
+                        show_main(tray.app_handle());
+                    }
+                })
+                .build(app)?;
+
+            // Started at login: stay in the tray until someone opens it.
+            if std::env::args().any(|a| a == "--hidden") {
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.hide();
+                }
+            }
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            // Closing the window keeps the app in the tray so reminders and refreshes keep running.
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "main" {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
         })
         .invoke_handler(tauri::generate_handler![
             commands::list_groups,
@@ -29,6 +92,13 @@ pub fn run() {
             commands::retried_posts,
             commands::account_analytics,
             commands::post_analytics,
+            commands::show_window,
+            planner::list_todos,
+            planner::save_todo,
+            planner::delete_todo,
+            planner::list_timeline,
+            planner::save_timeline_item,
+            planner::delete_timeline_item,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

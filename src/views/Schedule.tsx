@@ -19,13 +19,16 @@ const STATE_LABEL: Record<string, string> = {
   DRAFT: "Draft",
 };
 
-export default function Schedule({ group }: { group: Group }) {
+export default function Schedule({ group, composeNonce = 0 }: { group: Group; composeNonce?: number }) {
   const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
   const [posts, setPosts] = useState<Post[]>([]);
   const [offline, setOffline] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [composing, setComposing] = useState(false);
+  const [composing, setComposing] = useState(composeNonce > 0);
+  useEffect(() => {
+    if (composeNonce > 0) setComposing(true);
+  }, [composeNonce]);
   const [retried, setRetried] = useState<string[]>([]);
   const [retrying, setRetrying] = useState<string | null>(null);
 
