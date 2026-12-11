@@ -44,6 +44,11 @@ pub struct Todo {
     pub steps: Vec<TodoStep>,
     #[serde(default)]
     pub timeline_id: Option<String>,
+    /// The scheduled post made from this item (Postiz post id) and when it goes out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub post_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub post_at: Option<String>,
     #[serde(default)]
     pub updated_at: Option<DateTime<Utc>>,
 }
@@ -62,6 +67,11 @@ pub struct TimelineItem {
     pub end: Option<String>,
     #[serde(default)]
     pub notes: Option<String>,
+    /// The scheduled post made from this item (Postiz post id) and when it goes out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub post_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub post_at: Option<String>,
     #[serde(default)]
     pub updated_at: Option<DateTime<Utc>>,
 }
@@ -188,6 +198,53 @@ pub fn save_timeline_item(state: State<AppState>, group_id: String, item: Timeli
     Ok(item)
 }
 
+/// Remembers which scheduled post was made from a To-Do or Timeline item.
+#[tauri::command(async)]
+pub fn link_post(state: State<AppState>, group_id: String, kind: String, item_id: String, post_id: String, post_at: String) -> Result<(), String> {
+    group_exists(&state, &group_id)?;
+    let now = Some(Utc::now());
+    match kind.as_str() {
+        "todo" => {
+            let mut list: Vec<Todo> = state.store.read_cache(&group_id, TODOS).unwrap_or_default();
+            let t = list.iter_mut().find(|t| t.id == item_id).ok_or("That To-Do is gone")?;
+            t.post_id = Some(post_id);
+            t.post_at = Some(post_at);
+            t.updated_at = now;
+            state.store.write_cache(&group_id, TODOS, &list)
+        }
+        "timeline" => {
+            let mut list: Vec<TimelineItem> = state.store.read_cache(&group_id, TIMELINE).unwrap_or_default();
+            let i = list.iter_mut().find(|i| i.id == item_id).ok_or("That Timeline item is gone")?;
+            i.post_id = Some(post_id);
+            i.post_at = Some(post_at);
+            i.updated_at = now;
+            state.store.write_cache(&group_id, TIMELINE, &list)
+        }
+        _ => Err("Unknown item".into()),
+    }
+}
+
+/// Ticks off To-Dos whose post has gone live. Returns how many changed.
+pub fn tick_published(todos: &mut [Todo], posts: &[crate::postiz::Post]) -> usize {
+    let mut n = 0;
+    for t in todos.iter_mut().filter(|t| !t.done) {
+        let live = t.post_id.as_deref().is_some_and(|id| posts.iter().any(|p| p.id == id && p.state == "PUBLISHED"));
+        if live {
+            t.done = true;
+            t.updated_at = Some(Utc::now());
+            n += 1;
+        }
+    }
+    n
+}
+
+pub fn tick_published_in_store(store: &crate::groups::GroupStore, group_id: &str, posts: &[crate::postiz::Post]) {
+    let mut todos: Vec<Todo> = store.read_cache(group_id, TODOS).unwrap_or_default();
+    if tick_published(&mut todos, posts) > 0 {
+        let _ = store.write_cache(group_id, TODOS, &todos);
+    }
+}
+
 /// Deletes a Timeline item; its To-Dos are kept and just unlinked.
 #[tauri::command(async)]
 pub fn delete_timeline_item(state: State<AppState>, group_id: String, item_id: String) -> Result<(), String> {
@@ -211,10 +268,29 @@ mod tests {
     use super::*;
 
     fn todo(title: &str) -> Todo {
-        Todo { id: String::new(), title: title.into(), done: false, due: None, assignee: None, notes: None, steps: vec![], timeline_id: None, updated_at: None }
+        Todo { id: String::new(), title: title.into(), done: false, due: None, assignee: None, notes: None, steps: vec![], timeline_id: None, post_id: None, post_at: None, updated_at: None }
+    }
+
+    fn post(id: &str, state: &str) -> crate::postiz::Post {
+        serde_json::from_value(serde_json::json!({ "id": id, "publishDate": "2026-12-12T12:00:00Z", "state": state, "integration": { "id": "i1" } })).unwrap()
+    }
+
+    #[test]
+    fn todo_ticks_when_its_post_goes_live() {
+        let mut list = vec![
+            Todo { post_id: Some("p1".into()), ..todo("Posted") },
+            Todo { post_id: Some("p2".into()), ..todo("Still queued") },
+            todo("No post"),
+        ];
+        let n = tick_published(&mut list, &[post("p1", "PUBLISHED"), post("p2", "QUEUE")]);
+        assert_eq!(n, 1);
+        assert!(list[0].done && list[0].updated_at.is_some());
+        assert!(!list[1].done && !list[2].done);
+        // already done: nothing changes
+        assert_eq!(tick_published(&mut list, &[post("p1", "PUBLISHED")]), 0);
     }
     fn item(kind: &str, start: &str, end: Option<&str>) -> TimelineItem {
-        TimelineItem { id: String::new(), title: "Launch".into(), kind: kind.into(), start: start.into(), end: end.map(Into::into), notes: None, updated_at: None }
+        TimelineItem { id: String::new(), title: "Launch".into(), kind: kind.into(), start: start.into(), end: end.map(Into::into), notes: None, post_id: None, post_at: None, updated_at: None }
     }
 
     #[test]

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, Group, isoDay, KIND_LABEL, platformName, Post, TimelineItem, TimelineKind, Todo } from "../api";
+import { api, Group, isoDay, KIND_LABEL, platformName, Post, TimelineItem, TimelineKind, Todo, draftFromItem, draftFromTodo, PostDraft } from "../api";
+import ScheduleTag from "./ScheduleTag";
 import { usePlannerSync } from "../lib/usePlannerSync";
 
 const blank = (start: string): TimelineItem => ({ id: "", title: "", kind: "event", start, end: null, notes: null });
@@ -12,7 +13,15 @@ type Row =
   | { type: "todo"; todo: Todo }
   | { type: "post"; post: Post };
 
-export default function Timeline({ group, onNavigate }: { group: Group; onNavigate: (to: string) => void }) {
+export default function Timeline({
+  group,
+  onNavigate,
+  onSchedule,
+}: {
+  group: Group;
+  onNavigate: (to: string) => void;
+  onSchedule: (d: PostDraft) => void;
+}) {
   const [month, setMonth] = useState(() => monthStart(new Date()));
   const [items, setItems] = useState<TimelineItem[]>([]);
   const [todos, setTodos] = useState<Todo[]>([]);
@@ -147,16 +156,24 @@ export default function Timeline({ group, onNavigate }: { group: Group; onNaviga
             <div className="agenda-rows">
               {rows.map((r, i) =>
                 r.type === "item" ? (
-                  <button key={i} className={`agenda-row kind-${r.item.kind}`} onClick={() => setEditing(r.item)}>
-                    <span className="chip">{r.item.kind === "campaign" ? "Campaign starts" : KIND_LABEL[r.item.kind]}</span>
-                    {r.item.title}
-                  </button>
+                  <div key={i} className="agenda-line">
+                    <button className={`agenda-row kind-${r.item.kind}`} onClick={() => setEditing(r.item)}>
+                      <span className="chip">{r.item.kind === "campaign" ? "Campaign starts" : KIND_LABEL[r.item.kind]}</span>
+                      {r.item.title}
+                    </button>
+                    <ScheduleTag postAt={r.item.postAt} onSchedule={() => onSchedule(draftFromItem(r.item))} onOpen={() => onNavigate("schedule")} />
+                  </div>
                 ) : r.type === "todo" ? (
-                  <button key={i} className="agenda-row kind-todo" onClick={() => onNavigate("todo")}>
-                    <span className="chip">To-Do</span>
-                    {r.todo.title}
-                    {r.todo.assignee && <span className="muted"> · {r.todo.assignee}</span>}
-                  </button>
+                  <div key={i} className="agenda-line">
+                    <button className="agenda-row kind-todo" onClick={() => onNavigate("todo")}>
+                      <span className="chip">To-Do</span>
+                      {r.todo.title}
+                      {r.todo.assignee && <span className="muted"> · {r.todo.assignee}</span>}
+                    </button>
+                    {(!r.todo.done || r.todo.postAt) && (
+                      <ScheduleTag postAt={r.todo.postAt} onSchedule={() => onSchedule(draftFromTodo(r.todo))} onOpen={() => onNavigate("schedule")} />
+                    )}
+                  </div>
                 ) : (
                   <button key={i} className={`agenda-row kind-post state-${r.post.state.toLowerCase()}`} onClick={() => onNavigate("schedule")}>
                     <span className="chip">{platformName(r.post.integration.providerIdentifier)}</span>

@@ -76,6 +76,8 @@ export type Todo = {
   notes?: string | null;
   steps: TodoStep[];
   timelineId?: string | null;
+  postId?: string | null;
+  postAt?: string | null;
   updatedAt?: string | null;
 };
 
@@ -88,8 +90,31 @@ export type TimelineItem = {
   start: string;
   end?: string | null;
   notes?: string | null;
+  postId?: string | null;
+  postAt?: string | null;
   updatedAt?: string | null;
 };
+
+/** What "Schedule this" hands to New post: a starting caption, a day, and the item to link back to. */
+export type PostDraft = {
+  caption: string;
+  date?: string | null;
+  source?: { kind: "todo" | "timeline"; id: string; title: string };
+};
+
+export const draftFromTodo = (t: Todo): PostDraft => ({
+  caption: t.notes ?? t.title,
+  date: t.due ?? null,
+  source: { kind: "todo", id: t.id, title: t.title },
+});
+
+export const draftFromItem = (i: TimelineItem): PostDraft => ({
+  caption: i.notes ?? i.title,
+  date: i.start,
+  source: { kind: "timeline", id: i.id, title: i.title },
+});
+
+export type CreatedPost = { postId: string; integration: string };
 
 export type PostRow = {
   postId: string;
@@ -152,7 +177,9 @@ export const api = {
   listAccounts: (groupId: string, cachedOnly = false) => invoke<Cached<Account[]>>("list_accounts", { groupId, cachedOnly }),
   listPosts: (groupId: string, start: Date, end: Date, cachedOnly = false) =>
     invoke<Cached<Post[]>>("list_posts", { groupId, start: start.toISOString(), end: end.toISOString(), cachedOnly }),
-  createPost: (groupId: string, post: NewPost) => invoke<unknown>("create_post", { groupId, post }),
+  createPost: (groupId: string, post: NewPost) => invoke<CreatedPost[]>("create_post", { groupId, post }),
+  linkPost: (groupId: string, kind: "todo" | "timeline", itemId: string, postId: string, postAt: string) =>
+    invoke<void>("link_post", { groupId, kind, itemId, postId, postAt }),
   deletePost: (groupId: string, postId: string) => invoke<void>("delete_post", { groupId, postId }),
   exportPhoneSite: (outDir: string) =>
     invoke<{ groups: number; offline: string[] }>("export_phone_site", { outDir }),
