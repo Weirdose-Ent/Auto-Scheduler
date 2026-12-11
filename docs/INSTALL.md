@@ -1,0 +1,58 @@
+# Installing Auto Scheduler (for the team)
+
+About ten minutes. Ask Leon for anything marked *from Leon*.
+
+## 1. Get the installer
+
+From the latest build on GitHub (Actions → "Build desktop app" → newest green run → Artifacts),
+or a release on the Releases page:
+
+- **Windows:** `Auto Scheduler_<version>_x64-setup.exe`. Run it. If SmartScreen warns,
+  choose *More info → Run anyway*.
+- **Mac (Apple Silicon or Intel):** the `.dmg`. Drag Auto Scheduler into Applications.
+  The app isn't signed yet, so the first time **right-click it → Open → Open**. After
+  that it opens normally.
+
+Installing a newer version over the top keeps your settings.
+
+## 2. First launch
+
+1. **Privacy Policy and Terms.** Read both pages, type your name and tick the box.
+   You're asked again only if the pages change.
+2. **Add your group** (Settings): a name, the Postiz address
+   `https://postiz.weirdose.com`, and the Postiz API key *from Leon*
+   (Postiz → Settings → Public API). Press *Test connection*.
+3. **Shared To-Do list and Timeline:** the calendar address is filled in. Add your
+   calendar username and password *from Leon*.
+4. **This computer:** turn on *Open at login* and the keyboard shortcut
+   (Cmd/Ctrl+Shift+Space) if you like.
+
+Keys and passwords go in the Mac Keychain / Windows Credential Manager, never in a file.
+
+## 3. Making shorts (optional)
+
+Only needed on computers that turn landscape clips into 9:16 shorts.
+
+- **DaVinci Resolve Studio** (the paid version; Smart Reframe and scripting need it).
+  In Resolve: *Preferences → System → General → External scripting using: Local*.
+- **Python 3**: Windows from python.org (tick "Add to PATH" and keep the `py` launcher);
+  Mac: `python3` comes with the Xcode command line tools (`xcode-select --install`).
+- Open **Make shorts** in the app. It shows whether Resolve, Python and your group's
+  caption style were found. The script itself comes with the app.
+- Finished shorts can go straight onto the Schedule as drafts (tick-box on that screen).
+
+## 4. Phone site
+
+Open `https://view.weirdose.com` on your phone and sign in with your team email (a
+code is emailed to you). *Share → Add to Home Screen* makes it an app icon. It's view
+only. Only one computer (usually Leon's) needs the Cloudflare details in
+Settings → Phone site, and it keeps the site up to date.
+
+## Problems
+
+- **"Postiz is offline, showing the saved copy"**: Leon's PC is off or asleep.
+  Scheduled posts still go out once it's back.
+- **Banner about an account's sign-in**: reconnect that account in Postiz, then press
+  *Reconnected* on the banner.
+- **Mac says the app is damaged**: run `xattr -cr "/Applications/Auto Scheduler.app"`
+  in Terminal, then open it again.

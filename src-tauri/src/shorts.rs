@@ -13,7 +13,7 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::io::{AsyncBufReadExt, BufReader};
 
 const SETTINGS: &str = "shorts-settings.json";
@@ -35,6 +35,10 @@ pub struct ShortsSettings {
 #[serde(rename_all = "camelCase")]
 pub struct ShortsCheck {
     pub script_found: bool,
+    /// The script folder in use (the chosen one, or the copy inside the app).
+    pub script_dir: Option<String>,
+    /// Where DaVinci Resolve was found, if it's in the usual place.
+    pub resolve: Option<String>,
     pub style: Option<String>,
     pub python: Option<String>,
     pub problem: Option<String>,
@@ -134,12 +138,44 @@ pub fn save_shorts_settings(state: State<AppState>, settings: ShortsSettings) ->
     Ok(s)
 }
 
+/// The chosen script folder, else the copy of `resolve/` bundled with the app.
+fn script_dir(app: &AppHandle, settings: &ShortsSettings) -> Option<PathBuf> {
+    if let Some(d) = settings.script_dir.as_ref() {
+        return Some(PathBuf::from(d));
+    }
+    let bundled = app.path().resource_dir().ok()?.join("resolve");
+    bundled.join(SCRIPT).is_file().then_some(bundled)
+}
+
+/// Usual install places for DaVinci Resolve on Windows and macOS.
+pub fn resolve_candidates() -> Vec<PathBuf> {
+    if cfg!(windows) {
+        vec![PathBuf::from(r"C:\Program Files\Blackmagic Design\DaVinci Resolve\Resolve.exe")]
+    } else if cfg!(target_os = "macos") {
+        vec![PathBuf::from("/Applications/DaVinci Resolve/DaVinci Resolve.app")]
+    } else {
+        vec![PathBuf::from("/opt/resolve/bin/resolve")]
+    }
+}
+
+fn find_resolve() -> Option<String> {
+    resolve_candidates().into_iter().find(|p| p.exists()).map(|p| p.display().to_string())
+}
+
 #[tauri::command]
-pub fn check_shorts(state: State<AppState>, group_id: String) -> Result<ShortsCheck, String> {
+pub fn check_shorts(app: AppHandle, state: State<AppState>, group_id: String) -> Result<ShortsCheck, String> {
     let group = state.store.get(&group_id)?;
     let python = python_version();
-    let Some(dir) = load(&state).script_dir.map(PathBuf::from) else {
-        return Ok(ShortsCheck { script_found: false, style: None, python, problem: Some("Choose the shorts script folder first.".into()) });
+    let resolve = find_resolve();
+    let Some(dir) = script_dir(&app, &load(&state)) else {
+        return Ok(ShortsCheck {
+            script_found: false,
+            script_dir: None,
+            resolve,
+            style: None,
+            python,
+            problem: Some("Choose the shorts script folder first.".into()),
+        });
     };
     let script_found = dir.join(SCRIPT).is_file();
     let style = style_for(&dir, &group.name).map(|p| p.display().to_string());
@@ -150,7 +186,7 @@ pub fn check_shorts(state: State<AppState>, group_id: String) -> Result<ShortsCh
     } else {
         None
     };
-    Ok(ShortsCheck { script_found, style, python, problem })
+    Ok(ShortsCheck { script_found, script_dir: Some(dir.display().to_string()), resolve, style, python, problem })
 }
 
 #[tauri::command]
@@ -163,7 +199,7 @@ pub async fn run_shorts(app: AppHandle, state: State<'_, AppState>, group_id: St
         return Err(format!("Can't find {bad}"));
     }
     let settings = load(&state);
-    let dir = PathBuf::from(settings.script_dir.ok_or("Choose the shorts script folder first.")?);
+    let dir = script_dir(&app, &settings).ok_or("Choose the shorts script folder first.")?;
     let script = dir.join(SCRIPT);
     if !script.is_file() {
         return Err(format!("{SCRIPT} isn't in {}", dir.display()));
@@ -211,7 +247,7 @@ pub async fn run_shorts(app: AppHandle, state: State<'_, AppState>, group_id: St
     args.extend(options.clips.iter().cloned());
 
     let mut cmd = tokio::process::Command::new(exe);
-    cmd.args(&args).current_dir(&dir).env("PYTHONUNBUFFERED", "1").stdout(Stdio::piped()).stderr(Stdio::piped());
+    cmd.args(&args).current_dir(&dir).env("PYTHONUNBUFFERED", "1").env("PYTHONDONTWRITEBYTECODE", "1").stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(windows)]
     {
         cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
