@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
-import { api, Group } from "../api";
+import { api, Group, PhoneSiteInfo } from "../api";
 import { applyShortcut, SHORTCUT_LABEL, shortcutWanted } from "../lib/shortcut";
 
 function ThisComputer() {
@@ -268,19 +268,87 @@ export default function Settings({
         </div>
       </div>
 
-      <div className="panel">
-        <h2>Phone site (view-only)</h2>
-        <p className="note">
-          Saves a read-only copy of every group's schedule for the phone site, one file per group. Upload the folder
-          with the site so the team sees the latest copy.
-        </p>
-        {phoneMsg && <div className={`banner ${phoneMsg.kind === "ok" ? "ok" : "error"}`}>{phoneMsg.text}</div>}
-        <div className="row end">
-          <button onClick={exportPhone} disabled={!groups.length}>
-            Export phone site data
-          </button>
-        </div>
-      </div>
+      <PhoneSite hasGroups={groups.length > 0} exportPhone={exportPhone} phoneMsg={phoneMsg} />
     </section>
+  );
+}
+
+/** Phone site: publishes every group's read-only copy to view.weirdose.com on its own. */
+function PhoneSite({
+  hasGroups,
+  exportPhone,
+  phoneMsg,
+}: {
+  hasGroups: boolean;
+  exportPhone: () => void;
+  phoneMsg: { kind: "ok" | "error"; text: string } | null;
+}) {
+  const [info, setInfo] = useState<PhoneSiteInfo | null>(null);
+  const [accountId, setAccountId] = useState("");
+  const [namespaceId, setNamespaceId] = useState("");
+  const [token, setToken] = useState("");
+  const [msg, setMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    api.phoneSiteSettings().then((i) => {
+      setInfo(i);
+      setAccountId(i.accountId ?? "");
+      setNamespaceId(i.namespaceId ?? "");
+    });
+  }, []);
+
+  async function saveAndPublish() {
+    setBusy(true);
+    setMsg(null);
+    try {
+      setInfo(await api.savePhoneSiteSettings({ accountId, namespaceId }, token || undefined));
+      setToken("");
+      const st = await api.publishPhoneSite();
+      const off = st.offline.length ? ` Postiz was offline for ${st.offline.join(", ")}, so their saved copy was used.` : "";
+      setMsg({ kind: "ok", text: `Published ${st.groups} group${st.groups === 1 ? "" : "s"}.${off}` });
+      setInfo(await api.phoneSiteSettings());
+    } catch (e) {
+      setMsg({ kind: "error", text: String(e) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const st = info?.status;
+  return (
+    <div className="panel">
+      <h2>Phone site (view-only)</h2>
+      <p className="note">
+        Once the Cloudflare details are filled in, the app publishes a read-only copy of every group to the phone site every 30
+        minutes while it's open. The token only needs "Workers KV Storage: Edit".
+      </p>
+      <div className="row">
+        <label className="field">
+          <span>Cloudflare account id</span>
+          <input value={accountId} onChange={(e) => setAccountId(e.target.value)} />
+        </label>
+        <label className="field">
+          <span>KV namespace id</span>
+          <input value={namespaceId} onChange={(e) => setNamespaceId(e.target.value)} />
+        </label>
+      </div>
+      <label className="field">
+        <span>API token {info?.hasToken && <em className="muted">(saved in Keychain)</em>}</span>
+        <input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder={info?.hasToken ? "Leave blank to keep it" : ""} />
+      </label>
+      {st?.lastPublished && <p className="note">Last published {new Date(st.lastPublished).toLocaleString()}.</p>}
+      {st?.error && <div className="banner error">Last publish failed: {st.error}</div>}
+      {msg && <div className={`banner ${msg.kind === "ok" ? "ok" : "error"}`}>{msg.text}</div>}
+      {phoneMsg && <div className={`banner ${phoneMsg.kind === "ok" ? "ok" : "error"}`}>{phoneMsg.text}</div>}
+      <div className="row end">
+        <button onClick={exportPhone} disabled={!hasGroups}>
+          Save to a folder instead…
+        </button>
+        <button className="primary" onClick={saveAndPublish} disabled={!hasGroups || busy || !accountId || !namespaceId}>
+          {busy ? "Publishing…" : "Save and publish now"}
+        </button>
+      </div>
+    </div>
   );
 }

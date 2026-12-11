@@ -176,19 +176,18 @@ pub struct ExportResult {
     pub offline: Vec<String>,
 }
 
-/// Writes the read-only phone site data (one snapshot per group) into `out_dir`.
+/// One read-only snapshot per group for the phone site, plus the names of
+/// groups whose schedule came from the saved copy because Postiz was off.
 /// Covers posts from 14 days ago to 60 days ahead.
-#[tauri::command]
-pub async fn export_phone_site(state: State<'_, AppState>, out_dir: String) -> Result<ExportResult, String> {
-    let out = std::path::PathBuf::from(out_dir);
+pub async fn collect_snapshots(state: &AppState) -> (Vec<snapshot::Snapshot>, Vec<String>) {
     let now = Utc::now();
     let (start, end) = (now - Duration::days(14), now + Duration::days(60));
-    let mut index = Vec::new();
+    let mut snaps = Vec::new();
     let mut offline = Vec::new();
     for group in state.store.list() {
         let fetched = async {
-            let (_, client) = client_for(&state, &group.id)?;
-            let accounts = group_accounts(&state, &group, &client).await?;
+            let (_, client) = client_for(state, &group.id)?;
+            let accounts = group_accounts(state, &group, &client).await?;
             let posts = client.posts(start, end, group.customer_id.as_deref()).await.map_err(|e| e.to_string())?;
             Ok::<_, String>((accounts, posts))
         }
@@ -212,10 +211,20 @@ pub async fn export_phone_site(state: State<'_, AppState>, out_dir: String) -> R
             posts,
             analytics,
         };
-        let snap = snapshot::build(&group, parts, fresh, now);
-        snapshot::write(&out, &snap)?;
-        index.push(snap.group.clone());
+        snaps.push(snapshot::build(&group, parts, fresh, now));
     }
+    (snaps, offline)
+}
+
+/// Writes the read-only phone site data (one snapshot per group) into `out_dir`.
+#[tauri::command]
+pub async fn export_phone_site(state: State<'_, AppState>, out_dir: String) -> Result<ExportResult, String> {
+    let out = std::path::PathBuf::from(out_dir);
+    let (snaps, offline) = collect_snapshots(&state).await;
+    for snap in &snaps {
+        snapshot::write(&out, snap)?;
+    }
+    let index: Vec<_> = snaps.iter().map(|s| s.group.clone()).collect();
     snapshot::write_index(&out, &index)?;
     Ok(ExportResult { groups: index.len(), offline })
 }

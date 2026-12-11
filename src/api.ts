@@ -115,7 +115,18 @@ export type ReauthItem = {
 
 export type Cached<T> = { data: T; offline: boolean; error?: string | null };
 
+export type PhoneSiteInfo = {
+  accountId?: string | null;
+  namespaceId?: string | null;
+  hasToken: boolean;
+  status: { lastPublished?: string | null; groups: number; offline: string[]; error?: string | null };
+};
+
 export const api = {
+  phoneSiteSettings: () => invoke<PhoneSiteInfo>("phone_site_settings"),
+  savePhoneSiteSettings: (settings: { accountId?: string; namespaceId?: string }, token?: string) =>
+    invoke<PhoneSiteInfo>("save_phone_site_settings", { settings, token }),
+  publishPhoneSite: () => invoke<PhoneSiteInfo["status"]>("publish_phone_site"),
   listGroups: () => invoke<Group[]>("list_groups"),
   getGroup: (groupId: string) => invoke<GroupWithKey>("get_group", { groupId }),
   saveGroup: (group: Group, apiKey?: string, calendarPassword?: string) =>

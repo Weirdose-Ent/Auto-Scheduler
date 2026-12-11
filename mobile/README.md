@@ -32,7 +32,31 @@ npm run mobile:dev      # http://localhost:1430/#/g/demo/schedule  (made-up demo
 npm run mobile:build    # -> mobile/dist
 ```
 
-## Publish by hand (until the app does it on every sync)
+## Automatic publishing (after every sync)
+
+The desktop app uploads every group's snapshot and `groups.json` to a Workers
+KV namespace every 30 minutes while it's open (Settings → Phone site). Two Pages
+Functions in `mobile/functions` serve them at the same paths the site already
+requests, falling back to static files if KV is empty. So the site's code only
+needs deploying when it changes.
+
+One-time setup in Cloudflare:
+
+1. Create a KV namespace, e.g. `auto-scheduler-snapshots`.
+2. Pages → auto-scheduler-view → Settings → Bindings: add a KV binding named
+   `SNAPSHOTS` pointing at it (production).
+3. Create an API token with only **Account → Workers KV Storage → Edit**.
+4. In the app: Settings → Phone site, paste the account id, the namespace id
+   and the token, then **Save and publish now**.
+
+Deploy the site (with its Functions) from the `mobile` folder:
+
+```sh
+npm run mobile:build
+cd mobile && npx wrangler pages deploy dist --project-name auto-scheduler-view
+```
+
+## Publish by hand (without KV)
 
 ```sh
 npm run mobile:build
@@ -46,6 +70,5 @@ engines not to index it.
 
 ## Still to do
 
-- The desktop app uploads automatically after each sync (needs a Cloudflare API
-  token stored in the OS keychain).
-- Per-account totals and hook scores in the snapshot.
+- Per-account totals in the snapshot. (Hook scores are included once the
+  analytics table has them.)
