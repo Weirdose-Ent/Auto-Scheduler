@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, Account, AnalyticsSeries, Group, OverviewItem, platformName } from "../api";
 import PostsTable from "./PostsTable";
+import Graphs from "./Graphs";
 
 const RANGES = [7, 30, 90];
 
@@ -38,7 +39,7 @@ export default function Analytics({ group }: { group: Group }) {
   const [offline, setOffline] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [tab, setTab] = useState<"overview" | "accounts" | "posts">("overview");
+  const [tab, setTab] = useState<"overview" | "graphs" | "accounts" | "posts">("overview");
 
   useEffect(() => {
     const apply = (r: { data: Account[] }) => {
@@ -92,6 +93,9 @@ export default function Analytics({ group }: { group: Group }) {
           <button className={tab === "overview" ? "primary" : ""} onClick={() => setTab("overview")}>
             Overview
           </button>
+          <button className={tab === "graphs" ? "primary" : ""} onClick={() => setTab("graphs")}>
+            Graphs
+          </button>
           <button className={tab === "accounts" ? "primary" : ""} onClick={() => setTab("accounts")}>
             Accounts
           </button>
@@ -108,6 +112,7 @@ export default function Analytics({ group }: { group: Group }) {
       </header>
 
       {tab === "overview" && <Overview group={group} days={days} />}
+      {tab === "graphs" && <Graphs group={group} days={days} />}
       {tab === "posts" && <PostsTable group={group} days={days} />}
       {tab === "accounts" && (
       <>
