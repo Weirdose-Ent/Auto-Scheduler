@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { open } from "@tauri-apps/plugin-dialog";
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { api, Group } from "../api";
 import { applyShortcut, SHORTCUT_LABEL, shortcutWanted } from "../lib/shortcut";
@@ -69,6 +70,7 @@ export default function Settings({
   const [calPass, setCalPass] = useState("");
   const [hasCalPass, setHasCalPass] = useState(false);
   const [msg, setMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [phoneMsg, setPhoneMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
 
   useEffect(() => {
     if (!editing.id) {
@@ -115,6 +117,19 @@ export default function Settings({
       setMsg(ok ? { kind: "ok", text: "Connected to Postiz." } : { kind: "error", text: "Postiz answered but says not connected." });
     } catch (e) {
       setMsg({ kind: "error", text: String(e) });
+    }
+  }
+
+  async function exportPhone() {
+    setPhoneMsg(null);
+    const dir = await open({ directory: true, title: "Choose the folder for the phone site data" });
+    if (typeof dir !== "string") return;
+    try {
+      const r = await api.exportPhoneSite(dir);
+      const off = r.offline.length ? ` Postiz was offline for ${r.offline.join(", ")}, so their saved copy was used.` : "";
+      setPhoneMsg({ kind: "ok", text: `Saved ${r.groups} group${r.groups === 1 ? "" : "s"} to ${dir}.${off}` });
+    } catch (e) {
+      setPhoneMsg({ kind: "error", text: String(e) });
     }
   }
 
@@ -250,6 +265,20 @@ export default function Settings({
               Save
             </button>
           </div>
+        </div>
+      </div>
+
+      <div className="panel">
+        <h2>Phone site (view-only)</h2>
+        <p className="note">
+          Saves a read-only copy of every group's schedule for the phone site, one file per group. Upload the folder
+          with the site so the team sees the latest copy.
+        </p>
+        {phoneMsg && <div className={`banner ${phoneMsg.kind === "ok" ? "ok" : "error"}`}>{phoneMsg.text}</div>}
+        <div className="row end">
+          <button onClick={exportPhone} disabled={!groups.length}>
+            Export phone site data
+          </button>
         </div>
       </div>
     </section>

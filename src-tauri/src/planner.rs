@@ -8,8 +8,8 @@ use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
-const TODOS: &str = "todos.json";
-const TIMELINE: &str = "timeline.json";
+pub(crate) const TODOS: &str = "todos.json";
+pub(crate) const TIMELINE: &str = "timeline.json";
 
 /// Screens a To-Do step can open inside the app.
 pub const STEP_ACTIONS: [&str; 6] = ["new-post", "shorts", "schedule", "analytics", "timeline", "settings"];

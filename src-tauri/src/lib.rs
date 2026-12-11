@@ -4,6 +4,7 @@ mod groups;
 mod metrics;
 mod planner;
 mod postiz;
+mod snapshot;
 mod reauth;
 mod reminders;
 mod shorts;
@@ -116,6 +117,7 @@ pub fn run() {
             commands::create_post,
             commands::delete_post,
             commands::upload_media,
+            commands::export_phone_site,
             commands::retry_post,
             commands::retried_posts,
             commands::account_analytics,
