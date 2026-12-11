@@ -463,3 +463,67 @@ nav { gap: 4px; }
 .segmented button:hover:not(:disabled) { box-shadow: none; color: var(--text); }
 .segmented button.on:hover { box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
 .post-top { flex-wrap: wrap; row-gap: 4px; }
+
+/* Settings → Shorts and the tidier Make shorts screen */
+.dot.warn { background: var(--warn); opacity: 1; }
+.setup-list { display: grid; gap: 12px; margin: 6px 0 14px; }
+.setup-row { display: flex; gap: 12px; align-items: flex-start; }
+.setup-row .dot { margin-top: 6px; }
+.setup-row small { display: block; margin-top: 2px; }
+.panel h3 { font-size: 13px; font-weight: 600; color: var(--muted); margin: 18px 0 8px; }
+.kv.small { font-size: 12px; word-break: break-all; }
+.banner.row-between { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+details.team-only { max-width: 680px; box-sizing: border-box; margin-top: 18px; padding: 0 20px; }
+details.team-only[open] { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 12px 18px 16px; border-top: none; }
+.phone-site { display: grid; gap: 12px; margin-top: 4px; }
+.phone-site .field { flex: 1; margin: 0; }
+.phone-site .note { margin: 0; }
+.trial { margin-top: 6px; }
+.trial .note { margin: 2px 0 8px 26px; }
+.trial .segmented { margin-left: 26px; }
+
+/* People colours (Settings → Team & projects). Light shades, then dark. */
+:root {
+  --person-blue: #2563eb; --person-pink: #db2777; --person-red: #dc2626; --person-orange: #ea580c; --person-amber: #b45309;
+  --person-green: #15803d; --person-teal: #0f766e; --person-purple: #7c3aed; --person-grey: #6b7280; --person-ink: #fff;
+}
+:root[data-theme="dark"] {
+  --person-blue: #60a5fa; --person-pink: #f472b6; --person-red: #f87171; --person-orange: #fb923c; --person-amber: #fbbf24;
+  --person-green: #4ade80; --person-teal: #2dd4bf; --person-purple: #a78bfa; --person-grey: #9ca3af; --person-ink: #17171b;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --person-blue: #60a5fa; --person-pink: #f472b6; --person-red: #f87171; --person-orange: #fb923c; --person-amber: #fbbf24;
+    --person-green: #4ade80; --person-teal: #2dd4bf; --person-purple: #a78bfa; --person-grey: #9ca3af; --person-ink: #17171b;
+  }
+}
+.person-badge { display: inline-grid; place-items: center; border-radius: 50%; color: var(--person-ink); font-weight: 600; flex: none; }
+.person-badge.small { width: 20px; height: 20px; font-size: 11px; }
+.person-badge.big { width: 32px; height: 32px; font-size: 14px; }
+.todo-list .todo { box-shadow: inset 3px 0 0 var(--who, transparent), var(--shadow); }
+.agenda-row.kind-todo { box-shadow: inset 3px 0 0 var(--who, transparent); }
+.agenda-row .person-badge { margin-left: 8px; vertical-align: middle; }
+.todo-chip.has-who .dot-ring { border-color: var(--who); }
+.todo-chip.has-who.done .dot-ring, .todo-chip.has-who.scheduled .dot-ring { background: var(--who); border-color: var(--who); }
+.todo-chip.has-who { box-shadow: inset 3px 0 0 var(--who); }
+
+.person-picker { display: flex; flex-wrap: wrap; gap: 6px; }
+.person-picker button { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; background: var(--sunken); border: 1px solid transparent; color: var(--text); font-size: 13px; }
+.person-picker button .swatch { width: 10px; height: 10px; border-radius: 50%; background: var(--pc); }
+.person-picker button.on { background: var(--surface); border-color: var(--pc, var(--accent)); box-shadow: 0 0 0 1px var(--pc, var(--accent)); font-weight: 600; }
+
+.project-filter select { width: auto; border-radius: 999px; padding: 6px 30px 6px 14px; background-color: var(--surface); box-shadow: var(--shadow); border: none; font-weight: 500; }
+
+.team-settings h2.spaced { margin-top: 26px; }
+.team-list { display: grid; gap: 10px; margin: 10px 0 12px; }
+.team-row { display: flex; align-items: center; gap: 12px; }
+.team-row > input { flex: 1; min-width: 120px; }
+.team-row.archived > input { color: var(--muted); }
+.team-row .check { margin: 0; white-space: nowrap; }
+.swatches { display: flex; gap: 6px; }
+.swatch-btn { width: 22px; height: 22px; min-width: 0; border-radius: 50%; padding: 0; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--line); }
+.swatch-btn.on { box-shadow: 0 0 0 2px var(--text); }
+.calendar-link { margin-top: 18px; }
+.calendar-link .phone-steps { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 6px; color: var(--muted); }
+.calendar-link details input { width: 100%; margin-bottom: 8px; }
+.calendar-link > .link { justify-self: start; }

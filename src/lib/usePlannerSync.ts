@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { api, SyncStatus } from "../api";
+import { loadTeam } from "./team";
 
 /** Syncs the group's To-Do list and Timeline with the shared calendar, and reloads after. */
 export function usePlannerSync(groupId: string, reload: () => void) {
@@ -11,7 +12,11 @@ export function usePlannerSync(groupId: string, reload: () => void) {
     try {
       const s = await api.syncPlanner(groupId);
       setStatus(s);
-      if (s.enabled) reload();
+      if (s.enabled) {
+        reload();
+        // People and projects ride along with the sync, so pick up any change.
+        loadTeam(groupId).catch(() => {});
+      }
     } catch (e) {
       setStatus({ enabled: true, error: String(e) });
     }

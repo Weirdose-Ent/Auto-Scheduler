@@ -13,6 +13,10 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
 
 const SETTINGS: &str = "phone-site.json";
+/// group id -> the calendar-link key last published, so a reset link's old key is removed.
+const FEEDS: &str = "phone-site-feeds.json";
+/// Where the phone site (and the calendar links) live.
+pub const SITE_URL: &str = "https://view.weirdose.com";
 const STATUS: &str = "phone-site-status.json";
 const KEYCHAIN_SERVICE: &str = "com.weirdose.autoscheduler";
 const API: &str = "https://api.cloudflare.com/client/v4";
@@ -74,6 +78,15 @@ pub fn snapshot_key(group_id: &str) -> String {
     format!("g/{}/snapshot.json", site_id(group_id))
 }
 
+async fn delete(http: &reqwest::Client, url: &str, token: &str) -> Result<(), String> {
+    let res = http.delete(url).bearer_auth(token).send().await.map_err(|e| format!("Cloudflare: {e}"))?;
+    if res.status().is_success() || res.status() == reqwest::StatusCode::NOT_FOUND {
+        Ok(())
+    } else {
+        Err(format!("Cloudflare said {} when removing an old calendar link", res.status()))
+    }
+}
+
 async fn put(http: &reqwest::Client, url: &str, token: &str, body: String) -> Result<(), String> {
     let res = http
         .put(url)
@@ -106,10 +119,23 @@ pub async fn publish(state: &AppState) -> Result<Option<PublishStatus>, String> 
     let http = reqwest::Client::new();
     let base = format!("{API}/accounts/{acct}/storage/kv/namespaces/{ns}/values");
     let result = async {
+        let mut feeds: std::collections::BTreeMap<String, String> = read(state, FEEDS);
         for snap in &snaps {
             let json = serde_json::to_string(snap).map_err(|e| e.to_string())?;
             put(&http, &format!("{base}/{}", urlencode(&snapshot_key(&snap.group.id))), &tok, json).await?;
+            // The group's "Add to my calendar" feed, once someone has made its link.
+            let team = crate::team::read(&state.store, &snap.group.id);
+            let key = team.feed_token.as_deref().and_then(crate::feed::feed_key);
+            if let Some(old) = feeds.get(&snap.group.id).filter(|old| Some(*old) != key.as_ref()) {
+                delete(&http, &format!("{base}/{}", urlencode(old)), &tok).await?;
+                feeds.remove(&snap.group.id);
+            }
+            if let Some(key) = key {
+                put(&http, &format!("{base}/{}", urlencode(&key)), &tok, crate::feed::build(snap, &team, Utc::now())).await?;
+                feeds.insert(snap.group.id.clone(), key);
+            }
         }
+        write(state, FEEDS, &feeds)?;
         let index: Vec<_> = snaps.iter().map(|s| s.group.clone()).collect();
         put(&http, &format!("{base}/groups.json"), &tok, snapshot::index_json(&index)?).await
     }

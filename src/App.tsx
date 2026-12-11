@@ -8,7 +8,7 @@ import ProfileMenu from "./views/ProfileMenu";
 import ReauthBanner from "./views/ReauthBanner";
 import Schedule from "./views/Schedule";
 import Shorts, { warmShortsCheck } from "./views/Shorts";
-import Settings from "./views/Settings";
+import Settings, { SettingsArea } from "./views/Settings";
 import Timeline from "./views/Timeline";
 import Todos from "./views/Todos";
 
@@ -28,6 +28,11 @@ export default function App() {
   const [groups, setGroups] = useState<Group[]>([]);
   const [activeId, setActiveId] = useState<string | null>(localStorage.getItem(ACTIVE_KEY));
   const [view, setView] = useState<View>("schedule");
+  const [settingsArea, setSettingsArea] = useState<SettingsArea>("groups");
+  const openSettings = useCallback((area: SettingsArea = "groups") => {
+    setSettingsArea(area);
+    setView("settings");
+  }, []);
   const [composeNonce, setComposeNonce] = useState(0);
   const [composeFile, setComposeFile] = useState<string | undefined>();
   const [composeDraft, setComposeDraft] = useState<PostDraft | undefined>();
@@ -45,6 +50,9 @@ export default function App() {
       setComposeDraft(undefined);
       setView("schedule");
       setComposeNonce((n) => n + 1);
+    } else if (to.startsWith("settings:")) {
+      setSettingsArea(to.slice(9) as SettingsArea);
+      setView("settings");
     } else if (["schedule", "shorts", "todo", "timeline", "analytics", "settings"].includes(to)) {
       setView(to as View);
     }
@@ -120,15 +128,16 @@ export default function App() {
             </button>
           ))}
         </nav>
-        <ProfileMenu settingsOpen={view === "settings"} onSettings={() => setView("settings")} />
+        <ProfileMenu settingsOpen={view === "settings"} onSettings={() => openSettings("groups")} />
       </aside>
       <main className="content">
         {active && <ReauthBanner key={active.id} group={active} />}
-        {view === "settings" && <Settings groups={groups} onChanged={reloadGroups} activeId={activeId} />}
+        {view === "settings" && <Settings groups={groups} onChanged={reloadGroups} activeId={activeId} initialArea={settingsArea} />}
         {view === "shorts" && active && (
           <Shorts
             key={active.id}
             group={active}
+            onOpenSettings={() => openSettings("shorts")}
             onCompose={(file) => {
               setComposeFile(file);
               setComposeDraft(undefined);
@@ -143,7 +152,14 @@ export default function App() {
         {view === "schedule" &&
           (active ? (
             // key: switching group remounts the view so no state carries across groups
-            <Schedule key={active.id} group={active} composeNonce={composeNonce} composeFile={composeFile} composeDraft={composeDraft} />
+            <Schedule
+              key={active.id}
+              group={active}
+              composeNonce={composeNonce}
+              composeFile={composeFile}
+              composeDraft={composeDraft}
+              onNavigate={navigate}
+            />
           ) : (
             <div className="empty">
               <h2>Add a group to get started</h2>

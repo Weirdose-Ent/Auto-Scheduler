@@ -1,4 +1,5 @@
 mod caldav;
+mod feed;
 mod commands;
 mod groups;
 mod invite;
@@ -12,6 +13,7 @@ mod reauth;
 mod reminders;
 mod retention;
 mod shorts;
+mod team;
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -134,6 +136,11 @@ pub fn run() {
             planner::list_todos,
             planner::save_todo,
             planner::link_post,
+            team::get_team,
+            team::save_team,
+            team::set_post_project,
+            team::team_file,
+            team::calendar_link,
             planner::delete_todo,
             planner::list_timeline,
             planner::save_timeline_item,

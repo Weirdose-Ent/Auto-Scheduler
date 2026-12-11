@@ -17,6 +17,14 @@
     "autostart:allow-is-enabled",
     "dialog:allow-save",
     "notification:default",
-    "core:window:allow-set-theme"
+    "core:window:allow-set-theme",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        {
+          "url": "webcal://view.weirdose.com/*"
+        }
+      ]
+    }
   ]
 }

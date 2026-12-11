@@ -14,7 +14,7 @@ use tauri::State;
 
 // ---------- iCalendar text ----------
 
-fn esc(s: &str) -> String {
+pub(crate) fn esc(s: &str) -> String {
     s.replace('\\', "\\\\").replace(';', "\\;").replace(',', "\\,").replace('\r', "").replace('\n', "\\n")
 }
 
@@ -36,7 +36,7 @@ fn unesc(s: &str) -> String {
 }
 
 /// Folds a content line at 74 bytes, as iCalendar requires.
-fn fold(line: &str) -> String {
+pub(crate) fn fold(line: &str) -> String {
     let mut out = String::new();
     let mut n = 0;
     for c in line.chars() {
@@ -58,10 +58,10 @@ pub struct Component {
 }
 
 impl Component {
-    fn get(&self, name: &str) -> Option<&str> {
+    pub(crate) fn get(&self, name: &str) -> Option<&str> {
         self.props.iter().find(|p| p.0 == name).map(|p| p.2.as_str())
     }
-    fn get_with_params(&self, name: &str) -> Option<(&str, &str)> {
+    pub(crate) fn get_with_params(&self, name: &str) -> Option<(&str, &str)> {
         self.props.iter().find(|p| p.0 == name).map(|p| (p.1.as_str(), p.2.as_str()))
     }
 }
@@ -110,7 +110,7 @@ fn ics_date(d: &str) -> Option<NaiveDate> {
     NaiveDate::parse_from_str(&digits, "%Y%m%d").ok()
 }
 
-fn ics_stamp(t: DateTime<Utc>) -> String {
+pub(crate) fn ics_stamp(t: DateTime<Utc>) -> String {
     t.format("%Y%m%dT%H%M%SZ").to_string()
 }
 
@@ -156,6 +156,9 @@ pub fn todo_to_ics(t: &Todo) -> String {
         add(format!("RELATED-TO:{}", esc(p)));
     }
     link_lines(&mut add, &t.post_id, &t.post_at);
+    if let Some(p) = &t.project {
+        add(format!("X-AUTOSCHEDULER-PROJECT:{}", esc(p)));
+    }
     add("END:VTODO".into());
     wrap(b)
 }
@@ -176,6 +179,7 @@ pub fn todo_from(c: &Component) -> Option<Todo> {
         timeline_id: c.get("RELATED-TO").map(unesc),
         post_id: c.get("X-AUTOSCHEDULER-POST").map(unesc),
         post_at: c.get("X-AUTOSCHEDULER-POST-AT").map(unesc),
+        project: c.get("X-AUTOSCHEDULER-PROJECT").map(unesc),
         updated_at: c.get("LAST-MODIFIED").or(c.get("DTSTAMP")).and_then(parse_stamp),
     })
 }
@@ -210,6 +214,9 @@ pub fn item_to_ics(i: &TimelineItem) -> String {
         add(format!("DESCRIPTION:{}", esc(n)));
     }
     link_lines(&mut add, &i.post_id, &i.post_at);
+    if let Some(p) = &i.project {
+        add(format!("X-AUTOSCHEDULER-PROJECT:{}", esc(p)));
+    }
     add("TRANSP:TRANSPARENT".into());
     add("END:VEVENT".into());
     wrap(b)
@@ -237,6 +244,7 @@ pub fn item_from(c: &Component) -> Option<TimelineItem> {
         notes: c.get("DESCRIPTION").map(unesc).filter(|n| !n.is_empty()),
         post_id: c.get("X-AUTOSCHEDULER-POST").map(unesc),
         post_at: c.get("X-AUTOSCHEDULER-POST-AT").map(unesc),
+        project: c.get("X-AUTOSCHEDULER-PROJECT").map(unesc),
         updated_at: c.get("LAST-MODIFIED").or(c.get("DTSTAMP")).and_then(parse_stamp),
     })
 }
@@ -307,9 +315,27 @@ pub fn plan<T: Synced>(local: &[T], remote: &[T], deleted_here: &BTreeSet<String
 
 // ---------- server ----------
 
+fn unxml(s: &str) -> String {
+    s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&#13;", "\r").replace("&amp;", "&")
+}
+
+fn xml_text(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+}
+
+/// Our own calendar property that carries the group's team (people and projects) as JSON.
+const TEAM_NS: &str = "https://weirdose.com/ns/autoscheduler";
+
+/// The team JSON from a PROPFIND reply, if the calendar has one.
+pub fn team_prop(xml: &str) -> Option<String> {
+    let i = xml.find(":team>").or_else(|| xml.find("<team>"))?;
+    let open_end = i + xml[i..].find('>')? + 1;
+    let close = open_end + xml[open_end..].find("</")?;
+    Some(unxml(xml[open_end..close].trim())).filter(|v| !v.is_empty())
+}
+
 /// Pulls (href, calendar data) pairs out of a CalDAV REPORT reply.
 pub fn multistatus(xml: &str) -> Vec<(String, String)> {
-    let unxml = |s: &str| s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&#13;", "\r").replace("&amp;", "&");
     let inner = |block: &str, tag: &str| -> Option<String> {
         let start = block.find(&format!("{tag}>")).or_else(|| block.find(&format!("{tag} ")))?;
         let open_end = start + block[start..].find('>')? + 1;
@@ -397,6 +423,33 @@ impl CalDav {
     pub async fn put(&self, url: &str, body: String) -> Result<(), String> {
         let (s, t) = Self::check(self.req("PUT", url).header("Content-Type", "text/calendar; charset=utf-8").body(body).send().await).await?;
         if (200..300).contains(&s) { Ok(()) } else { Err(format!("Couldn't save to the calendar ({s}): {}", t.chars().take(200).collect::<String>())) }
+    }
+
+    /// Reads the team property on a calendar (None if it has none yet).
+    pub async fn get_team(&self, url: &str) -> Result<Option<String>, String> {
+        let body = format!(r#"<?xml version="1.0" encoding="utf-8"?><D:propfind xmlns:D="DAV:" xmlns:A="{TEAM_NS}"><D:prop><A:team/></D:prop></D:propfind>"#);
+        let (s, t) = Self::check(self.req("PROPFIND", url).header("Depth", "0").header("Content-Type", "application/xml").body(body).send().await).await?;
+        if s == 404 {
+            return Ok(None);
+        }
+        if !(200..300).contains(&s) {
+            return Err(format!("Calendar server error {s}"));
+        }
+        Ok(team_prop(&t))
+    }
+
+    /// Saves the team property on a calendar.
+    pub async fn set_team(&self, url: &str, json: &str) -> Result<(), String> {
+        let body = format!(
+            r#"<?xml version="1.0" encoding="utf-8"?><D:propertyupdate xmlns:D="DAV:" xmlns:A="{TEAM_NS}"><D:set><D:prop><A:team>{}</A:team></D:prop></D:set></D:propertyupdate>"#,
+            xml_text(json)
+        );
+        let (s, t) = Self::check(self.req("PROPPATCH", url).header("Content-Type", "application/xml").body(body).send().await).await?;
+        if (200..300).contains(&s) && (s != 207 || t.contains(" 200 ")) {
+            Ok(())
+        } else {
+            Err(format!("Couldn't save the team to the calendar ({s})"))
+        }
     }
 
     pub async fn delete(&self, url: &str) -> Result<(), String> {
@@ -497,13 +550,31 @@ pub fn note_deleted(store: &GroupStore, group_id: &str, suffix: &str, id: &str) 
     let _ = store.write_cache(group_id, &file, &st);
 }
 
+/// Shares the group's people and projects through its To-Do calendar; the newer copy wins.
+pub async fn sync_team(dav: &CalDav, store: &GroupStore, group: &Group) -> Result<(), String> {
+    let url = collection_url(group, "todo").ok_or("No shared calendar set for this group")?;
+    let local = crate::team::read(store, &group.id);
+    let remote = dav.get_team(&url).await?.and_then(|j| serde_json::from_str::<crate::team::Team>(&j).ok());
+    let (keep, push) = crate::team::newer(local.clone(), remote);
+    if push {
+        let json = serde_json::to_string(&keep).map_err(|e| e.to_string())?;
+        dav.set_team(&url, &json).await.map_err(|e| format!("People and projects didn't sync: {e}"))?;
+    }
+    if keep != local {
+        crate::team::write(store, &group.id, &keep)?;
+    }
+    Ok(())
+}
+
 pub async fn sync_group(store: &GroupStore, group: &Group) -> Result<(), String> {
     let user = group.calendar_user.clone().ok_or("No calendar username set for this group")?;
     let pass = groups::get_calendar_password(&group.id)?;
     let dav = CalDav::new(&user, &pass);
     let r1 = sync_one(&dav, store, group, "todo", "VTODO", "todos.json", todo_to_ics, todo_from).await;
     let r2 = sync_one(&dav, store, group, "timeline", "VEVENT", "timeline.json", item_to_ics, item_from).await;
-    let res = r1.and(r2);
+    // The To-Do calendar exists once its own sync worked, so the team rides on it.
+    let r3 = if r1.is_ok() { sync_team(&dav, store, group).await } else { Ok(()) };
+    let res = r1.and(r2).and(r3);
     if let Err(e) = &res {
         for suffix in ["todo", "timeline"] {
             let file = format!("sync-{suffix}.json");
@@ -549,7 +620,7 @@ mod tests {
             steps: vec![TodoStep { title: "Upload".into(), done: true, action: Some("new-post".into()) }],
             timeline_id: Some("c1".into()),
             post_id: Some("p1".into()),
-            post_at: Some("2026-12-24T12:00:00.000Z".into()),
+            post_at: Some("2026-12-24T12:00:00.000Z".into()), project: Some("winter-drop".into()),
             updated_at: Some("2026-12-10T12:00:00Z".parse::<DateTime<Utc>>().unwrap() + Duration::minutes(mins)),
         }
     }
@@ -568,7 +639,7 @@ mod tests {
         let i = TimelineItem {
             id: "c1".into(), title: "Winter drop".into(), kind: "campaign".into(),
             start: "2026-12-01".into(), end: Some("2026-12-14".into()), notes: Some("big one".into()),
-            post_id: None, post_at: None,
+            post_id: None, post_at: None, project: None,
             updated_at: Some("2026-12-10T12:00:00Z".parse().unwrap()),
         };
         let ics = item_to_ics(&i);
@@ -618,6 +689,36 @@ END:VCALENDAR&#13;
         assert_eq!(m[0].0, "/team/w-todo/a.ics");
         assert_eq!(todo_from(&parse(&m[0].1)[0]).unwrap().title, "x & y");
         assert_eq!(absolute("https://cal.weirdose.com/team/w-todo/", &m[0].0), "https://cal.weirdose.com/team/w-todo/a.ics");
+    }
+
+    #[test]
+    fn reads_the_team_property() {
+        let x = r#"<multistatus xmlns="DAV:" xmlns:ns1="https://weirdose.com/ns/autoscheduler"><response><href>/team/w-todo/</href><propstat><prop><ns1:team>{"people":[{"id":"jem","name":"Jem &amp; co","color":"pink"}]}</ns1:team></prop><status>HTTP/1.1 200 OK</status></propstat></response></multistatus>"#;
+        let j = team_prop(x).unwrap();
+        let t: crate::team::Team = serde_json::from_str(&j).unwrap();
+        assert_eq!(t.people[0].name, "Jem & co");
+        let none = r#"<multistatus xmlns="DAV:" xmlns:ns1="https://weirdose.com/ns/autoscheduler"><response><propstat><prop><ns1:team /></prop><status>HTTP/1.1 404 Not Found</status></propstat></response></multistatus>"#;
+        assert_eq!(team_prop(none), None);
+    }
+
+    #[tokio::test]
+    async fn team_goes_up_when_the_server_has_none() {
+        let mut server = mockito::Server::new_async().await;
+        let find = server.mock("PROPFIND", "/team/w-todo/").with_status(207)
+            .with_body(r#"<multistatus xmlns="DAV:" xmlns:ns1="https://weirdose.com/ns/autoscheduler"><response><propstat><prop><ns1:team /></prop><status>HTTP/1.1 404 Not Found</status></propstat></response></multistatus>"#)
+            .create_async().await;
+        let patch = server.mock("PROPPATCH", "/team/w-todo/").match_body(mockito::Matcher::Regex("Leon".into())).with_status(207)
+            .with_body(r#"<multistatus xmlns="DAV:"><response><propstat><status>HTTP/1.1 200 OK</status></propstat></response></multistatus>"#)
+            .create_async().await;
+        let tmp = tempfile::tempdir().unwrap();
+        let store = GroupStore::new(tmp.path().to_path_buf());
+        let g = store
+            .save(Group { id: String::new(), name: "W".into(), server: "https://p.example".into(), customer_id: None,
+                calendar_url: Some(format!("{}/team", server.url())), calendar_user: Some("leon".into()), calendar_prefix: Some("w".into()) })
+            .unwrap();
+        sync_team(&CalDav::new("leon", "pw"), &store, &g).await.unwrap();
+        find.assert_async().await;
+        patch.assert_async().await;
     }
 
     #[tokio::test]

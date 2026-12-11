@@ -5,8 +5,13 @@ import { api, Group, PhoneSiteInfo } from "../api";
 import { applyShortcut, SHORTCUT_LABEL, shortcutWanted } from "../lib/shortcut";
 import { applyTheme, ThemeChoice, themeChoice } from "../lib/theme";
 import { play, setSoundsOn, soundsOn } from "../lib/sounds";
+import { ShortsSetup } from "./Shorts";
+import TeamSettings from "./TeamSettings";
+import CalendarLink from "./CalendarLink";
 
-function ThisComputer() {
+export type SettingsArea = "groups" | "team" | "shorts" | "themes";
+
+function ThemesAccess() {
   const [autostart, setAutostart] = useState(false);
   const [shortcut, setShortcut] = useState(shortcutWanted());
   const [msg, setMsg] = useState<string | null>(null);
@@ -19,7 +24,7 @@ function ThisComputer() {
 
   return (
     <div className="panel">
-      <h2>This computer</h2>
+      <h2>Themes &amp; accessibility</h2>
       <div className="appearance">
         <span>Appearance</span>
         <div className="segmented" role="radiogroup" aria-label="Appearance">
@@ -58,6 +63,7 @@ function ThisComputer() {
         />
         Little click sounds when you tap things
       </label>
+      <h3>Opening the app</h3>
       <label className="check">
         <input
           type="checkbox"
@@ -101,10 +107,12 @@ export default function Settings({
   groups,
   activeId,
   onChanged,
+  initialArea = "groups",
 }: {
   groups: Group[];
   activeId: string | null;
   onChanged: () => void;
+  initialArea?: SettingsArea;
 }) {
   const [editing, setEditing] = useState<Group>(blank);
   const [apiKey, setApiKey] = useState("");
@@ -115,7 +123,8 @@ export default function Settings({
   const [hasMeta, setHasMeta] = useState(false);
   const [msg, setMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [phoneMsg, setPhoneMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
-  const [area, setArea] = useState<"groups" | "computer" | "phone">("groups");
+  const [area, setArea] = useState<SettingsArea>(initialArea);
+  useEffect(() => setArea(initialArea), [initialArea]);
   const [adding, setAdding] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [manual, setManual] = useState(false);
@@ -209,21 +218,22 @@ export default function Settings({
       <header className="view-head">
         <div>
           <h1>Settings</h1>
-          <p className="muted">Your groups, your team and this computer.</p>
+          <p className="muted">Your groups, your team, Make shorts, and how the app looks.</p>
         </div>
         <div className="row">
           <div className="segmented" role="tablist">
-            {(["groups", "computer", "phone"] as const).map((a) => (
+            {(["groups", "team", "shorts", "themes"] as const).map((a) => (
               <button key={a} role="tab" aria-selected={area === a} className={area === a ? "on" : ""} onClick={() => setArea(a)}>
-                {a === "groups" ? "Groups" : a === "computer" ? "This computer" : "Phone site"}
+                {a === "groups" ? "Groups" : a === "team" ? "Team & projects" : a === "shorts" ? "Shorts" : "Themes & accessibility"}
               </button>
             ))}
           </div>
         </div>
       </header>
 
-      {area === "computer" && <ThisComputer />}
-      {area === "phone" && <PhoneSite hasGroups={groups.length > 0} exportPhone={exportPhone} phoneMsg={phoneMsg} />}
+      {area === "themes" && <ThemesAccess />}
+      {area === "team" && <TeamSettings group={groups.find((g) => g.id === activeId) ?? groups[0] ?? null} />}
+      {area === "shorts" && <ShortsSetup group={groups.find((g) => g.id === activeId) ?? groups[0] ?? null} />}
 
       {area === "groups" && ((groups.length === 0 && !manual) || adding) && (
         <JoinGroup
@@ -343,6 +353,14 @@ export default function Settings({
               </button>
             </div>
           </div>
+
+          {editing.id && hasKey && <CalendarLink group={editing} />}
+
+          {/* Only the team who run the phone site need this, so it stays closed. */}
+          <details className="advanced team-only">
+            <summary>Phone site · team only</summary>
+            <PhoneSite hasGroups={groups.length > 0} exportPhone={exportPhone} phoneMsg={phoneMsg} />
+          </details>
         </>
       )}
     </section>
@@ -542,8 +560,7 @@ function PhoneSite({
 
   const st = info?.status;
   return (
-    <div className="panel">
-      <h2>Phone site (view-only)</h2>
+    <div className="phone-site">
       <p className="note">
         Once the Cloudflare details are filled in, the app publishes a read-only copy of every group to the phone site every 30
         minutes while it's open. The token only needs "Workers KV Storage: Edit".

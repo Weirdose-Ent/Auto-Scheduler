@@ -2,8 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, Group, isoDay, KIND_LABEL, platformName, Post, TimelineItem, TimelineKind, Todo, draftFromItem, draftFromTodo, PostDraft } from "../api";
 import ScheduleTag from "./ScheduleTag";
 import { usePlannerSync } from "../lib/usePlannerSync";
+import { colourVar, defaultProject, inProject, personFor, postProjectId, projectName, useProjectFilter, useTeam } from "../lib/team";
+import { PersonBadge, ProjectFilter, ProjectSelect } from "./TeamBits";
+import { Team } from "../api";
 
-const blank = (start: string): TimelineItem => ({ id: "", title: "", kind: "event", start, end: null, notes: null });
+const blank = (start: string, project: string | null): TimelineItem => ({ id: "", title: "", kind: "event", start, end: null, notes: null, project });
 
 const monthStart = (d: Date) => new Date(d.getFullYear(), d.getMonth(), 1);
 const addMonths = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth() + n, 1);
@@ -29,6 +32,8 @@ export default function Timeline({
   const [postsNote, setPostsNote] = useState<string | null>(null);
   const [editing, setEditing] = useState<TimelineItem | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const team = useTeam(group.id);
+  const [project] = useProjectFilter(group.id);
 
   const first = isoDay(month);
   const last = isoDay(new Date(month.getFullYear(), month.getMonth() + 1, 0));
@@ -59,7 +64,8 @@ export default function Timeline({
   }, [load]);
   const sync = usePlannerSync(group.id, load);
 
-  const campaigns = items.filter((i) => i.kind === "campaign" && i.start <= last && (i.end ?? i.start) >= first);
+  const mine = items.filter((i) => inProject(project, i.project));
+  const campaigns = mine.filter((i) => i.kind === "campaign" && i.start <= last && (i.end ?? i.start) >= first);
 
   const days = useMemo(() => {
     const map = new Map<string, Row[]>();
@@ -67,12 +73,15 @@ export default function Timeline({
       if (day < first || day > last) return;
       map.set(day, [...(map.get(day) ?? []), row]);
     };
-    items.filter((i) => i.kind !== "campaign").forEach((item) => add(item.start, { type: "item", item }));
-    items.filter((i) => i.kind === "campaign").forEach((item) => add(item.start, { type: "item", item }));
-    todos.filter((t) => t.due && !t.done).forEach((todo) => add(todo.due!, { type: "todo", todo }));
-    posts.forEach((post) => add(isoDay(new Date(post.publishDate)), { type: "post", post }));
+    mine.filter((i) => i.kind !== "campaign").forEach((item) => add(item.start, { type: "item", item }));
+    mine.filter((i) => i.kind === "campaign").forEach((item) => add(item.start, { type: "item", item }));
+    todos.filter((t) => t.due && !t.done && inProject(project, t.project)).forEach((todo) => add(todo.due!, { type: "todo", todo }));
+    posts
+      .filter((p) => inProject(project, postProjectId(team, p.id, [...todos, ...items])))
+      .forEach((post) => add(isoDay(new Date(post.publishDate)), { type: "post", post }));
     return [...map.entries()].sort(([a], [b]) => a.localeCompare(b));
-  }, [items, todos, posts, first, last]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, todos, posts, first, last, project, team]);
 
   async function save(i: TimelineItem) {
     setError(null);
@@ -107,11 +116,12 @@ export default function Timeline({
           </p>
         </div>
         <div className="row">
+          <ProjectFilter groupId={group.id} onManage={() => onNavigate("settings:team")} />
           <button onClick={() => setMonth(addMonths(month, -1))}>‹</button>
           <button onClick={() => setMonth(monthStart(new Date()))}>This month</button>
           <button onClick={() => setMonth(addMonths(month, 1))}>›</button>
           <span className="range">{month.toLocaleDateString(undefined, { month: "long", year: "numeric" })}</span>
-          <button className="primary" onClick={() => setEditing(blank(today >= first && today <= last ? today : first))}>
+          <button className="primary" onClick={() => setEditing(blank(today >= first && today <= last ? today : first, defaultProject(project)))}>
             Add to Timeline
           </button>
         </div>
@@ -119,7 +129,7 @@ export default function Timeline({
 
       {error && <div className="banner error">{error}</div>}
       {postsNote && <div className="banner warn">{postsNote}</div>}
-      {editing && <ItemForm item={editing} onCancel={() => setEditing(null)} onSave={save} onDelete={editing.id ? () => remove(editing) : undefined} />}
+      {editing && <ItemForm item={editing} team={team} onCancel={() => setEditing(null)} onSave={save} onDelete={editing.id ? () => remove(editing) : undefined} />}
 
       {campaigns.length > 0 && (
         <div className="campaigns">
@@ -160,15 +170,20 @@ export default function Timeline({
                     <button className={`agenda-row kind-${r.item.kind}`} onClick={() => setEditing(r.item)}>
                       <span className="chip">{r.item.kind === "campaign" ? "Campaign starts" : KIND_LABEL[r.item.kind]}</span>
                       {r.item.title}
+                      {!project && projectName(team, r.item.project) && <span className="muted"> · {projectName(team, r.item.project)}</span>}
                     </button>
                     <ScheduleTag postAt={r.item.postAt} onSchedule={() => onSchedule(draftFromItem(r.item))} onOpen={() => onNavigate("schedule")} />
                   </div>
                 ) : r.type === "todo" ? (
                   <div key={i} className="agenda-line">
-                    <button className="agenda-row kind-todo" onClick={() => onNavigate("todo")}>
+                    <button
+                      className="agenda-row kind-todo"
+                      style={{ ["--who" as string]: personFor(team, r.todo.assignee) ? colourVar(personFor(team, r.todo.assignee)!.color) : undefined }}
+                      onClick={() => onNavigate("todo")}
+                    >
                       <span className="chip">To-Do</span>
                       {r.todo.title}
-                      {r.todo.assignee && <span className="muted"> · {r.todo.assignee}</span>}
+                      {r.todo.assignee && <PersonBadge person={personFor(team, r.todo.assignee)} name={r.todo.assignee} />}
                     </button>
                     {(!r.todo.done || r.todo.postAt) && (
                       <ScheduleTag postAt={r.todo.postAt} onSchedule={() => onSchedule(draftFromTodo(r.todo))} onOpen={() => onNavigate("schedule")} />
@@ -192,11 +207,13 @@ export default function Timeline({
 
 function ItemForm({
   item,
+  team,
   onSave,
   onCancel,
   onDelete,
 }: {
   item: TimelineItem;
+  team: Team | null;
   onSave: (i: TimelineItem) => void;
   onCancel: () => void;
   onDelete?: () => void;
@@ -233,6 +250,10 @@ function ItemForm({
         <label className="field">
           <span>Ends (optional)</span>
           <input type="date" value={i.end ?? ""} min={i.start} onChange={(e) => set({ end: e.target.value || null })} />
+        </label>
+        <label className="field">
+          <span>Project</span>
+          <ProjectSelect team={team} value={i.project} onChange={(project) => set({ project })} />
         </label>
       </div>
       <label className="field">

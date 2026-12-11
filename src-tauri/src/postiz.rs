@@ -120,6 +120,10 @@ pub struct PlatformOptions {
     /// post | story (a video "post" goes out as a Reel)
     pub instagram_post_type: Option<String>,
     pub instagram_collaborators: Vec<String>,
+    /// Post a Reel as an Instagram trial reel (shown to non-followers first).
+    pub instagram_trial: bool,
+    /// SS_PERFORMANCE (share to followers if it does well) | MANUAL (decide in Instagram)
+    pub instagram_graduation: Option<String>,
     /// Cover frame for the video, in seconds from the start.
     pub cover_seconds: Option<f64>,
 }
@@ -137,6 +141,10 @@ impl PlatformOptions {
         pick(&self.youtube_privacy, &["public", "unlisted", "private"], "public")?;
         pick(&self.tiktok_privacy, &TIKTOK_PRIVACY, "PUBLIC_TO_EVERYONE")?;
         pick(&self.instagram_post_type, &["post", "story"], "post")?;
+        pick(&self.instagram_graduation, &GRADUATION, "SS_PERFORMANCE")?;
+        if self.instagram_trial && self.instagram_post_type.as_deref() == Some("story") {
+            return Err("A story can't be a trial reel".into());
+        }
         if let Some(c) = self.cover_seconds {
             if !(0.0..=3600.0).contains(&c) {
                 return Err("Cover frame must be within the video".into());
@@ -145,6 +153,8 @@ impl PlatformOptions {
         Ok(())
     }
 }
+
+const GRADUATION: [&str; 2] = ["SS_PERFORMANCE", "MANUAL"];
 
 const TIKTOK_PRIVACY: [&str; 4] = ["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "SELF_ONLY"];
 
@@ -194,6 +204,10 @@ pub fn platform_settings(identifier: &str, title: Option<&str>, content: &str, o
                 .collect();
             if !collabs.is_empty() {
                 v["collaborators"] = Value::Array(collabs);
+            }
+            if o.instagram_trial && v["post_type"] == "post" {
+                v["is_trial_reel"] = json!(true);
+                v["graduation_strategy"] = json!(pick(&o.instagram_graduation, &GRADUATION, "SS_PERFORMANCE").unwrap_or("SS_PERFORMANCE"));
             }
             v
         }
@@ -508,6 +522,7 @@ mod tests {
         assert_eq!(tt["content_posting_method"], "UPLOAD");
         let ig = platform_settings("instagram", None, "cap", &o);
         assert_eq!(ig["post_type"], "story");
+        assert!(ig.get("is_trial_reel").is_none(), "stories are never trial reels");
         assert_eq!(ig["collaborators"][0]["label"], "friend");
 
         let np = NewPost {
@@ -525,6 +540,21 @@ mod tests {
         assert!(o.validate().is_err());
         let o = PlatformOptions { cover_seconds: Some(-1.0), ..Default::default() };
         assert!(o.validate().is_err());
+    }
+
+    #[test]
+    fn trial_reels_go_to_postiz() {
+        let o = PlatformOptions { instagram_trial: true, instagram_graduation: Some("MANUAL".into()), ..Default::default() };
+        o.validate().unwrap();
+        let ig = platform_settings("instagram", None, "cap", &o);
+        assert_eq!(ig["is_trial_reel"], true);
+        assert_eq!(ig["graduation_strategy"], "MANUAL");
+        let plain = platform_settings("instagram", None, "cap", &PlatformOptions::default());
+        assert!(plain.get("is_trial_reel").is_none());
+        let story = PlatformOptions { instagram_trial: true, instagram_post_type: Some("story".into()), ..Default::default() };
+        assert!(story.validate().is_err());
+        let bad = PlatformOptions { instagram_graduation: Some("SOON".into()), ..Default::default() };
+        assert!(bad.validate().is_err());
     }
 
     #[test]

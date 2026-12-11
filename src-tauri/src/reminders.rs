@@ -7,6 +7,7 @@ use crate::groups::{Group, GroupStore};
 use crate::planner::Todo;
 use crate::postiz::Integration;
 use crate::reauth;
+use crate::team::Team;
 use chrono::{DateTime, Local, NaiveDate, Utc};
 use std::collections::{BTreeMap, BTreeSet};
 use tauri::{AppHandle, Manager};
@@ -22,18 +23,18 @@ pub struct Reminder {
 }
 
 /// Is this To-Do for the person using this computer? Unassigned ones are for everyone.
-fn for_me(todo: &Todo, me: Option<&str>) -> bool {
+fn for_me(todo: &Todo, me: Option<&str>, team: &Team) -> bool {
     match (todo.assignee.as_deref().map(str::trim).filter(|a| !a.is_empty()), me) {
-        (Some(a), Some(me)) => a.eq_ignore_ascii_case(me.trim()),
+        (Some(a), Some(me)) => a.eq_ignore_ascii_case(me.trim()) || team.person(a).is_some_and(|p| p.is(me)),
         _ => true,
     }
 }
 
-pub fn todo_reminders(group: &Group, todos: &[Todo], today: NaiveDate) -> Vec<Reminder> {
+pub fn todo_reminders(group: &Group, todos: &[Todo], team: &Team, today: NaiveDate) -> Vec<Reminder> {
     let me = group.calendar_user.as_deref();
     let mut due_today = vec![];
     let mut overdue = vec![];
-    for t in todos.iter().filter(|t| !t.done && for_me(t, me)) {
+    for t in todos.iter().filter(|t| !t.done && for_me(t, me, team)) {
         let Some(d) = t.due.as_deref().and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok()) else { continue };
         if d == today {
             due_today.push(t.title.clone());
@@ -95,7 +96,8 @@ fn pending(store: &GroupStore, group: &Group, now: DateTime<Utc>) -> Vec<Reminde
     let accounts: Vec<Integration> = store.read_cache(&group.id, "accounts.json").unwrap_or_default();
     let seen: BTreeMap<String, DateTime<Utc>> = store.read_cache(&group.id, reauth::SEEN).unwrap_or_default();
     let shown: BTreeSet<String> = store.read_cache(&group.id, SHOWN).unwrap_or_default();
-    let mut all = todo_reminders(group, &todos, now.with_timezone(&Local).date_naive());
+    let team: Team = store.read_cache(&group.id, crate::team::TEAM).unwrap_or_default();
+    let mut all = todo_reminders(group, &todos, &team, now.with_timezone(&Local).date_naive());
     all.extend(reauth_reminders(group, &accounts, &seen, now));
     all.into_iter().filter(|r| !shown.contains(&r.key)).collect()
 }
@@ -159,6 +161,7 @@ mod tests {
             timeline_id: None,
             post_id: None,
             post_at: None,
+            project: None,
             updated_at: None,
         }
     }
@@ -173,14 +176,21 @@ mod tests {
             todo("Done already", "2026-12-01", None, true),
             todo("Later", "2026-12-20", None, false),
         ];
-        let r = todo_reminders(&group(Some("Leon")), &todos, today);
+        let none = Team::default();
+        let r = todo_reminders(&group(Some("Leon")), &todos, &none, today);
         assert_eq!(r.len(), 2);
         assert_eq!(r[0].title, "Tiahana: 1 To-Do due today");
         assert_eq!(r[0].body, "Film intro");
         assert_eq!(r[1].title, "Tiahana: 1 overdue To-Do");
         assert_eq!(r[1].body, "Edit vlog");
         // No login set: everything counts.
-        assert_eq!(todo_reminders(&group(None), &todos, today)[1].title, "Tiahana: 2 overdue To-Dos");
+        assert_eq!(todo_reminders(&group(None), &todos, &none, today)[1].title, "Tiahana: 2 overdue To-Dos");
+        // Picked from the team: "jem" is the person who signs in as JemW.
+        let team = crate::team::starter();
+        let jems = vec![todo("Jem's edit", "2026-12-10", Some("jem"), false), todo("James's mix", "2026-12-10", Some("james"), false)];
+        let r = todo_reminders(&group(Some("JemW")), &jems, &team, today);
+        assert_eq!(r.len(), 1);
+        assert_eq!(r[0].body, "Jem's edit");
     }
 
     #[test]

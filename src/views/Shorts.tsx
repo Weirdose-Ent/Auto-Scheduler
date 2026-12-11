@@ -27,40 +27,188 @@ export async function warmShortsCheck(groupId: string) {
   return cache.checks[groupId];
 }
 
-/** P3/P4: landscape clips → captioned 9:16 shorts in DaVinci Resolve, then draft posts. */
-export default function Shorts({ group, onCompose }: { group: Group; onCompose: (file: string) => void }) {
-  const [settings, setSettings] = useState<ShortsSettings>(cache.settings ?? {});
-  const [check, setCheck] = useState<ShortsCheck | null>(cache.checks[group.id] ?? null);
-  const [clips, setClips] = useState<string[]>([]);
-  const [language, setLanguage] = useState("en");
-  const [noCaptions, setNoCaptions] = useState(false);
-  const [noReframe, setNoReframe] = useState(false);
-  const [noRender, setNoRender] = useState(false);
-  const [layout, setLayout] = useState<"auto" | "follow" | "wide">("auto");
-  const [running, setRunning] = useState(false);
-  const [log, setLog] = useState<string[]>([]);
-  const [report, setReport] = useState<ShortsReport | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [asDrafts, setAsDrafts] = useState(localStorage.getItem("shortsAsDrafts") !== "0");
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const logRef = useRef<HTMLPreElement>(null);
+/** Shorts choices that stay the same from run to run (set in Settings → Shorts). */
+export const shortsPrefs = {
+  asDrafts: () => localStorage.getItem("shortsAsDrafts") !== "0",
+  setAsDrafts: (on: boolean) => localStorage.setItem("shortsAsDrafts", on ? "1" : "0"),
+  stopBeforeRender: () => localStorage.getItem("shortsStopBeforeRender") === "1",
+  setStopBeforeRender: (on: boolean) => localStorage.setItem("shortsStopBeforeRender", on ? "1" : "0"),
+};
 
-  /** Re-checks after a folder is changed; the result replaces the saved one. */
-  const recheck = () =>
-    api
-      .checkShorts(group.id)
-      .then((c) => {
-        cache.checks[group.id] = c;
-        setCheck(c);
-      })
-      .catch((e) => setError(String(e)));
+function Status({ ok, children, hint }: { ok: boolean; children: React.ReactNode; hint?: React.ReactNode }) {
+  return (
+    <div className="setup-row">
+      <span className={ok ? "dot ok" : "dot warn"} aria-hidden />
+      <div>
+        <div>{children}</div>
+        {hint && <small className="muted">{hint}</small>}
+      </div>
+    </div>
+  );
+}
+
+/** Settings → Shorts: what this computer needs for Make shorts, and the run-to-run choices. */
+export function ShortsSetup({ group }: { group: Group | null }) {
+  const [settings, setSettings] = useState<ShortsSettings>(cache.settings ?? {});
+  const [check, setCheck] = useState<ShortsCheck | null>(group ? cache.checks[group.id] ?? null : null);
+  const [asDrafts, setAsDrafts] = useState(shortsPrefs.asDrafts());
+  const [stop, setStop] = useState(shortsPrefs.stopBeforeRender());
+  const [error, setError] = useState<string | null>(null);
+
   useEffect(() => {
-    // Use the launch-time check; only run it now if it hasn't finished yet.
+    if (!group) return;
     warmShortsCheck(group.id)
       .then((c) => {
         setSettings(cache.settings ?? {});
         setCheck(c);
       })
+      .catch((e) => setError(String(e)));
+  }, [group]);
+
+  async function pickFolder(key: keyof ShortsSettings) {
+    const dir = await open({ directory: true });
+    if (!dir || Array.isArray(dir)) return;
+    const saved = await api.saveShortsSettings({ ...settings, [key]: dir });
+    cache.settings = saved;
+    setSettings(saved);
+    if (!group) return;
+    try {
+      const c = await api.checkShorts(group.id);
+      cache.checks[group.id] = c;
+      setCheck(c);
+    } catch (e) {
+      setError(String(e));
+    }
+  }
+
+  async function useBuiltIn() {
+    const saved = await api.saveShortsSettings({ ...settings, scriptDir: null });
+    cache.settings = saved;
+    setSettings(saved);
+    if (group) {
+      const c = await api.checkShorts(group.id);
+      cache.checks[group.id] = c;
+      setCheck(c);
+    }
+  }
+
+  return (
+    <div className="panel">
+      <h2>Shorts</h2>
+      <p className="muted">What Make shorts needs on this computer. It's checked once when the app opens.</p>
+      {!check ? (
+        <p className="muted">Getting ready…</p>
+      ) : (
+        <div className="setup-list">
+          <Status ok={!!check.resolve} hint={!check.resolve && "Not in the usual place. It can still work if it's installed somewhere else."}>
+            DaVinci Resolve Studio {check.resolve ? "is installed" : "wasn't found"}
+          </Status>
+          <Status ok={!!check.python} hint={!check.python && "Resolve needs Python 3 to run the shorts script."}>
+            Python {check.python ? "is ready" : "wasn't found"}
+          </Status>
+          <Status ok={!!check.style} hint={!check.style && `Add a style named after the group (${group?.name ?? "group"}) to change it.`}>
+            Captions use {check.style ? <strong>{base(check.style).replace(/\.json$/, "")}</strong> : "the default"} style
+          </Status>
+          <Status ok={check.scriptFound}>
+            {settings.scriptDir ? (
+              <>
+                Using your own shorts script from <strong title={settings.scriptDir}>{base(settings.scriptDir)}</strong>{" "}
+                <button className="link" onClick={useBuiltIn}>
+                  Use the built-in one
+                </button>
+              </>
+            ) : (
+              "Shorts script comes with the app"
+            )}
+          </Status>
+          <Status ok>
+            Finished shorts are saved in{" "}
+            {settings.outDir ? <strong title={settings.outDir}>{base(settings.outDir)}</strong> : "the app's own folder"}{" "}
+            <button className="link" onClick={() => pickFolder("outDir")}>
+              Change…
+            </button>
+          </Status>
+        </div>
+      )}
+      {check?.problem && <div className="banner warn">{check.problem}</div>}
+      {error && <div className="banner error">{error}</div>}
+
+      <h3>Each time you make shorts</h3>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={asDrafts}
+          onChange={(e) => {
+            shortsPrefs.setAsDrafts(e.target.checked);
+            setAsDrafts(e.target.checked);
+          }}
+        />
+        Add finished shorts to the Schedule as drafts
+      </label>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={stop}
+          onChange={(e) => {
+            shortsPrefs.setStopBeforeRender(e.target.checked);
+            setStop(e.target.checked);
+          }}
+        />
+        Stop before rendering, so I can check the edit in Resolve first
+      </label>
+
+      <details className="advanced">
+        <summary>Advanced</summary>
+        <p className="note">
+          Resolve's scripting must be set to "Local" (Resolve → Preferences → System → General). Caption styles live in the shorts
+          script's <code>styles</code> folder as <code>&lt;group name&gt;.json</code>.
+        </p>
+        <div className="row">
+          <button onClick={() => pickFolder("scriptDir")}>Use my own shorts script…</button>
+        </div>
+        {check && (
+          <div className="kv small">
+            <span>Resolve</span>
+            <span>{check.resolve ?? "not found"}</span>
+            <span>Python</span>
+            <span>{check.python ?? "not found"}</span>
+            <span>Script</span>
+            <span>{settings.scriptDir ?? check.scriptDir ?? "built in"}</span>
+            <span>Caption style</span>
+            <span>{check.style ?? "default"}</span>
+          </div>
+        )}
+      </details>
+    </div>
+  );
+}
+
+/** P3/P4: landscape clips → captioned 9:16 shorts in DaVinci Resolve, then draft posts. */
+export default function Shorts({
+  group,
+  onCompose,
+  onOpenSettings,
+}: {
+  group: Group;
+  onCompose: (file: string) => void;
+  onOpenSettings: () => void;
+}) {
+  const [check, setCheck] = useState<ShortsCheck | null>(cache.checks[group.id] ?? null);
+  const [clips, setClips] = useState<string[]>([]);
+  const [language, setLanguage] = useState("en");
+  const [captions, setCaptions] = useState(true);
+  const [layout, setLayout] = useState<"auto" | "follow" | "wide" | "centre">("auto");
+  const [running, setRunning] = useState(false);
+  const [log, setLog] = useState<string[]>([]);
+  const [report, setReport] = useState<ShortsReport | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const logRef = useRef<HTMLPreElement>(null);
+
+  useEffect(() => {
+    // Use the launch-time check; only run it now if it hasn't finished yet.
+    warmShortsCheck(group.id)
+      .then(setCheck)
       .catch((e) => setError(String(e)));
     const un = listen<string>("shorts-log", (e) => setLog((l) => [...l.slice(-400), e.payload]));
     return () => {
@@ -71,15 +219,6 @@ export default function Shorts({ group, onCompose }: { group: Group; onCompose: 
   useEffect(() => {
     logRef.current?.scrollTo(0, logRef.current.scrollHeight);
   }, [log]);
-
-  async function pickFolder(key: keyof ShortsSettings) {
-    const dir = await open({ directory: true });
-    if (!dir || Array.isArray(dir)) return;
-    const saved = await api.saveShortsSettings({ ...settings, [key]: dir });
-    cache.settings = saved;
-    setSettings(saved);
-    recheck();
-  }
 
   async function pickClips() {
     const picked = await open({ multiple: true, filters: [{ name: "Video", extensions: ["mp4", "mov", "m4v", "mkv", "mxf"] }] });
@@ -118,10 +257,18 @@ export default function Shorts({ group, onCompose }: { group: Group; onCompose: 
     setReport(null);
     setLog([]);
     try {
-      const r = await api.runShorts(group.id, { clips, language, noCaptions, noReframe, noRender, layout });
+      const noRender = shortsPrefs.stopBeforeRender();
+      const r = await api.runShorts(group.id, {
+        clips,
+        language,
+        noCaptions: !captions,
+        noReframe: layout === "centre",
+        noRender,
+        layout: layout === "centre" ? "auto" : layout,
+      });
       setReport(r);
       setDrafts({});
-      if (asDrafts && !noRender) {
+      if (shortsPrefs.asDrafts() && !noRender) {
         for (const c of r.clips) if (c.output) await addDraft(c.output, c.name ?? base(c.source).replace(/\.[^.]+$/, ""));
       }
     } catch (e) {
@@ -138,42 +285,23 @@ export default function Shorts({ group, onCompose }: { group: Group; onCompose: 
       <header className="view-head">
         <div>
           <h1>Make shorts</h1>
-          <p className="muted">
-            {group.name} · landscape clips become 9:16 shorts with Smart Reframe and captions in DaVinci Resolve Studio
-          </p>
+          <p className="muted">{group.name} · landscape clips become 9:16 shorts with captions, made in DaVinci Resolve</p>
+        </div>
+        <div className="row">
+          <button onClick={onOpenSettings} data-sound="select">
+            <span aria-hidden>⚙</span> Shorts settings
+          </button>
         </div>
       </header>
 
-      <div className="panel shorts-setup">
-        <h2>This computer</h2>
-        {!check ? (
-          <p className="muted">Checking this computer…</p>
-        ) : (
-        <div className="kv">
-          <span>Shorts script folder</span>
-          <span>
-            {settings.scriptDir ?? (check?.scriptDir ? <em className="muted">built into the app</em> : <em className="muted">not chosen</em>)}{" "}
-            <button onClick={() => pickFolder("scriptDir")}>Choose…</button>
-          </span>
-          <span>Save shorts in</span>
-          <span>
-            {settings.outDir ?? <em className="muted">the app's own folder</em>} <button onClick={() => pickFolder("outDir")}>Choose…</button>
-          </span>
-          <span>Caption style</span>
-          <span>{check?.style ? base(check.style) : <em className="muted">none found yet</em>}</span>
-          <span>DaVinci Resolve</span>
-          <span>{check?.resolve ?? <em className="muted">not in the usual place (it can still work if it's installed elsewhere)</em>}</span>
-          <span>Python</span>
-          <span>{check?.python ?? <em className="muted">not found</em>}</span>
+      {check?.problem && (
+        <div className="banner warn row-between">
+          <span>Shorts aren't ready on this computer yet. {check.problem}</span>
+          <button className="small" onClick={onOpenSettings}>
+            Fix in settings
+          </button>
         </div>
-        )}
-        {check?.problem && <div className="banner warn">{check.problem}</div>}
-        <p className="note">
-          The shorts script comes with the app; choose a folder only to use your own copy. DaVinci Resolve Studio must be installed
-          with scripting set to "Local" (Preferences → System → General). The group's caption style is{" "}
-          <code>styles/&lt;group name&gt;.json</code>, otherwise the default style.
-        </p>
-      </div>
+      )}
 
       <div className="panel">
         <h2>Clips</h2>
@@ -207,33 +335,19 @@ export default function Shorts({ group, onCompose }: { group: Group; onCompose: 
           </label>
           <label className="inline">
             Framing
-            <select value={layout} onChange={(e) => setLayout(e.target.value as typeof layout)} disabled={running || noReframe} style={{ width: "auto" }}>
+            <select value={layout} onChange={(e) => setLayout(e.target.value as typeof layout)} disabled={running} style={{ width: "auto" }}>
               <option value="auto">Automatic</option>
               <option value="follow">Follow the speaker</option>
-              <option value="wide">Wide (2+ people, blurred background)</option>
+              <option value="wide">Wide (2+ people)</option>
+              <option value="centre">Plain centre crop</option>
             </select>
           </label>
           <label className="inline">
-            <input type="checkbox" checked={noReframe} onChange={(e) => setNoReframe(e.target.checked)} disabled={running} /> Plain centre crop
-          </label>
-          <label className="inline">
-            <input type="checkbox" checked={noCaptions} onChange={(e) => setNoCaptions(e.target.checked)} disabled={running} /> No captions
-          </label>
-          <label className="inline">
-            <input type="checkbox" checked={noRender} onChange={(e) => setNoRender(e.target.checked)} disabled={running} /> Stop before
-            rendering (check in Resolve first)
-          </label>
-          <label className="inline">
-            <input
-              type="checkbox"
-              checked={asDrafts}
-              onChange={(e) => {
-                setAsDrafts(e.target.checked);
-                localStorage.setItem("shortsAsDrafts", e.target.checked ? "1" : "0");
-              }}
-              disabled={running || noRender}
-            />{" "}
-            Add finished shorts to the schedule as drafts
+            Captions
+            <select value={captions ? "on" : "off"} onChange={(e) => setCaptions(e.target.value === "on")} disabled={running} style={{ width: "auto" }}>
+              <option value="on">On</option>
+              <option value="off">Off</option>
+            </select>
           </label>
         </div>
         <div className="options">
@@ -241,12 +355,16 @@ export default function Shorts({ group, onCompose }: { group: Group; onCompose: 
             {running ? "Working in Resolve…" : `Make ${clips.length || ""} short${clips.length === 1 ? "" : "s"}`}
           </button>
           {running && <span className="muted">Leave Resolve open. Each clip can take a few minutes.</span>}
+          {!running && shortsPrefs.stopBeforeRender() && <span className="muted">Stops before rendering (change in Shorts settings)</span>}
         </div>
         {error && <div className="banner error">{error}</div>}
         {log.length > 0 && (
-          <pre className="log" ref={logRef}>
-            {log.join("\n")}
-          </pre>
+          <details className="advanced" open={!!error}>
+            <summary>Show details</summary>
+            <pre className="log" ref={logRef}>
+              {log.join("\n")}
+            </pre>
+          </details>
         )}
       </div>
 

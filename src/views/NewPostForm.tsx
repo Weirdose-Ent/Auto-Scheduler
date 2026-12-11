@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { defaultProject, setTeam, useProjectFilter, useTeam } from "../lib/team";
+import { ProjectSelect } from "./TeamBits";
 import { open } from "@tauri-apps/plugin-dialog";
 import { play } from "../lib/sounds";
 import { api, Account, Group, Media, PlatformOptions, platformName, PostDraft } from "../api";
@@ -34,6 +36,9 @@ export default function NewPostForm({
     return toLocalInput(noon && noon > soon ? noon : soon);
   });
   const [mode, setMode] = useState<"schedule" | "draft">("schedule");
+  const team = useTeam(group.id);
+  const [filter] = useProjectFilter(group.id);
+  const [project, setProject] = useState<string | null>(draft ? draft.project ?? null : defaultProject(filter));
   const [media, setMedia] = useState<Media[]>([]);
   const [opts, setOpts] = useState<PlatformOptions>({ youtubePrivacy: "public", tiktokPrivacy: "PUBLIC_TO_EVERYONE", tiktokAllowComments: true, instagramPostType: "post" });
   const [tagsText, setTagsText] = useState("");
@@ -117,8 +122,15 @@ export default function NewPostForm({
           youtubeTags: splitList(tagsText),
           instagramCollaborators: splitList(collabText),
           coverSeconds: isVideo ? opts.coverSeconds ?? null : null,
+          instagramTrial: isVideo && opts.instagramPostType !== "story" && !!opts.instagramTrial,
         },
       });
+      if (project && created?.length) {
+        await api
+          .setPostProject(group.id, created.map((c) => c.postId), project)
+          .then((t) => setTeam(group.id, t))
+          .catch(() => {});
+      }
       if (draft?.source && created?.[0]) {
         await api.linkPost(group.id, draft.source.kind, draft.source.id, created[0].postId, new Date(when).toISOString()).catch(() => {});
       }
@@ -200,6 +212,12 @@ export default function NewPostForm({
             <option value="draft">Draft</option>
           </select>
         </label>
+        {(team?.projects.length ?? 0) > 0 && (
+          <label className="field">
+            <span>Project</span>
+            <ProjectSelect team={team} value={project} onChange={setProject} />
+          </label>
+        )}
       </div>
 
       {needsTitle && (
@@ -282,6 +300,36 @@ export default function NewPostForm({
               <input value={collabText} onChange={(e) => setCollabText(e.target.value)} placeholder="@someone" />
             </label>
           </div>
+          {isVideo && opts.instagramPostType !== "story" && (
+            <div className="trial">
+              <label className="check">
+                <input type="checkbox" checked={!!opts.instagramTrial} onChange={(e) => set({ instagramTrial: e.target.checked })} />
+                Post as a trial reel
+              </label>
+              <p className="note">Shown to people who don't follow you first, so you can test it without it landing on your followers' feeds.</p>
+              {opts.instagramTrial && (
+                <div className="segmented" role="radiogroup" aria-label="After the trial">
+                  {(
+                    [
+                      ["SS_PERFORMANCE", "Share with followers if it does well"],
+                      ["MANUAL", "I'll decide in Instagram"],
+                    ] as const
+                  ).map(([v, label]) => (
+                    <button
+                      key={v}
+                      type="button"
+                      role="radio"
+                      aria-checked={(opts.instagramGraduation ?? "SS_PERFORMANCE") === v}
+                      className={(opts.instagramGraduation ?? "SS_PERFORMANCE") === v ? "on" : ""}
+                      onClick={() => set({ instagramGraduation: v })}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </fieldset>
       )}
       {error && <div className="banner error">{error}</div>}
