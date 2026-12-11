@@ -11,6 +11,7 @@ mod publish;
 mod snapshot;
 mod reauth;
 mod reminders;
+mod research;
 mod retention;
 mod shorts;
 mod team;
@@ -153,6 +154,8 @@ pub fn run() {
             reauth::reauth_status,
             reauth::mark_reconnected,
             caldav::sync_planner,
+            research::research_saved,
+            research::research_refresh,
             shorts::shorts_settings,
             shorts::save_shorts_settings,
             shorts::check_shorts,

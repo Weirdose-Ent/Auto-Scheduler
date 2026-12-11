@@ -6,13 +6,14 @@ import Analytics from "./views/Analytics";
 import PolicyGate from "./views/PolicyGate";
 import ProfileMenu from "./views/ProfileMenu";
 import ReauthBanner from "./views/ReauthBanner";
+import Research from "./views/Research";
 import Schedule from "./views/Schedule";
 import Shorts, { warmShortsCheck } from "./views/Shorts";
 import Settings, { SettingsArea } from "./views/Settings";
 import Timeline from "./views/Timeline";
 import Todos from "./views/Todos";
 
-type View = "schedule" | "shorts" | "todo" | "timeline" | "analytics" | "settings";
+type View = "schedule" | "shorts" | "todo" | "timeline" | "analytics" | "research" | "settings";
 
 const NAV: { id: View; label: string; soon?: boolean }[] = [
   { id: "schedule", label: "Schedule" },
@@ -20,6 +21,7 @@ const NAV: { id: View; label: string; soon?: boolean }[] = [
   { id: "todo", label: "To-Do" },
   { id: "timeline", label: "Timeline" },
   { id: "analytics", label: "Analytics" },
+  { id: "research", label: "Research Technologies" },
 ];
 
 const ACTIVE_KEY = "activeGroupId";
@@ -53,7 +55,7 @@ export default function App() {
     } else if (to.startsWith("settings:")) {
       setSettingsArea(to.slice(9) as SettingsArea);
       setView("settings");
-    } else if (["schedule", "shorts", "todo", "timeline", "analytics", "settings"].includes(to)) {
+    } else if (["schedule", "shorts", "todo", "timeline", "analytics", "research", "settings"].includes(to)) {
       setView(to as View);
     }
   }, []);
@@ -147,6 +149,7 @@ export default function App() {
           />
         )}
         {view === "analytics" && active && <Analytics key={active.id} group={active} />}
+        {view === "research" && active && <Research key={active.id} group={active} onNavigate={navigate} />}
         {view === "todo" && active && <Todos key={active.id} group={active} onNavigate={navigate} onSchedule={scheduleItem} />}
         {view === "timeline" && active && <Timeline key={active.id} group={active} onNavigate={navigate} onSchedule={scheduleItem} />}
         {view === "schedule" &&
