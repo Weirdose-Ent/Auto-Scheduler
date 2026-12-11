@@ -50,12 +50,12 @@ pub fn status_from(history: &[Acceptance]) -> PolicyStatus {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn policy_status(state: State<AppState>) -> PolicyStatus {
     status_from(&history(&state))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn accept_policy(state: State<AppState>, name: String, version: String) -> Result<PolicyStatus, String> {
     let name = name.trim().to_string();
     if name.is_empty() {

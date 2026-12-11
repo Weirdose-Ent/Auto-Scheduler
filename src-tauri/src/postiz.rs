@@ -304,6 +304,23 @@ pub fn build_retry_body(post: &Post, account: &Integration, when: Option<DateTim
     })
 }
 
+/// One connection pool for the whole app, so calls reuse the open HTTPS
+/// connection instead of a new handshake through Cloudflare each time.
+fn shared_http() -> reqwest::Client {
+    static HTTP: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    HTTP.get_or_init(|| reqwest::Client::builder().timeout(Duration::from_secs(30)).build().expect("http client"))
+        .clone()
+}
+
+/// When Postiz last said "too many requests": (server, unix time it lifts).
+/// Until then calls fail straight away, so screens fall back to the saved copy
+/// instead of waiting on a request that will be refused.
+static LIMITED_UNTIL: std::sync::Mutex<Option<(String, i64)>> = std::sync::Mutex::new(None);
+
+fn now_unix() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+}
+
 pub struct PostizClient {
     base: String,
     api_key: String,
@@ -314,20 +331,33 @@ impl PostizClient {
     /// `server` is the instance root, e.g. `https://postiz.weirdose.com`.
     pub fn new(server: &str, api_key: &str) -> Self {
         let base = format!("{}/api/public/v1", server.trim_end_matches('/'));
-        let http = reqwest::Client::builder()
-            .timeout(Duration::from_secs(30))
-            .build()
-            .expect("http client");
-        Self { base, api_key: api_key.to_string(), http }
+        Self { base, api_key: api_key.to_string(), http: shared_http() }
     }
 
     async fn send(&self, req: reqwest::RequestBuilder) -> Result<Value, PostizError> {
+        if let Some((server, until)) = LIMITED_UNTIL.lock().unwrap().clone() {
+            if server == self.base && now_unix() < until {
+                return Err(PostizError::RateLimited);
+            }
+        }
         let res = req
             .header("Authorization", &self.api_key)
             .send()
             .await
             .map_err(|e| PostizError::Unreachable(e.without_url().to_string()))?;
         let status = res.status().as_u16();
+        if status == 429 {
+            // Postiz sends when the hourly window resets; assume 10 minutes if it doesn't.
+            let reset = res
+                .headers()
+                .get("x-ratelimit-reset")
+                .and_then(|v| v.to_str().ok())
+                .and_then(|v| v.parse::<i64>().ok())
+                .map(|t| if t > 10_000_000_000 { t / 1000 } else { t })
+                .filter(|t| *t > now_unix())
+                .unwrap_or(now_unix() + 600);
+            *LIMITED_UNTIL.lock().unwrap() = Some((self.base.clone(), reset));
+        }
         let body = res.text().await.map_err(|e| PostizError::Decode(e.to_string()))?;
         match status {
             200..=299 => serde_json::from_str(if body.is_empty() { "null" } else { &body })

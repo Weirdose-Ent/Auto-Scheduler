@@ -201,3 +201,9 @@ button.small { padding: 3px 10px; font-size: 12px; }
 .policy-gate ul { margin: 0; padding-left: 20px; }
 .policy-gate label { display: grid; gap: 4px; }
 .policy-gate label.tick { display: flex; gap: 8px; align-items: center; }
+
+/* Schedule fills the window: the week stretches to the bottom and each day scrolls on its own. */
+.schedule-view { display: flex; flex-direction: column; min-height: calc(100vh - 44px); }
+.schedule-view .week { flex: 1; min-height: 420px; }
+.schedule-view .day { min-height: 0; overflow-y: auto; }
+.schedule-view .day-empty { flex: 1; display: grid; place-items: center; font-size: 13px; color: var(--muted); opacity: 0.5; }

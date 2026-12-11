@@ -150,8 +150,17 @@ pub async fn refresh_group(store: &GroupStore, group: &Group, client: &PostizCli
             Err(e) => problems.push(format!("{}: {e}", a.name)),
         }
     }
+    // Postiz allows a limited number of calls an hour: skip posts whose numbers were
+    // fetched in the last 20 hours (the table still shows those).
+    let recent: BTreeSet<String> = {
+        let db = open(store, &group.id)?;
+        let since = (now - Duration::hours(20)).to_rfc3339();
+        let mut stmt = db.prepare("SELECT DISTINCT post_id FROM post_metrics WHERE fetched_at >= ?1").map_err(|e| e.to_string())?;
+        let ids = stmt.query_map(params![since], |r| r.get::<_, String>(0)).map_err(|e| e.to_string())?;
+        ids.filter_map(Result::ok).collect()
+    };
     let mut post_replies = vec![];
-    for p in posts.iter().filter(|p| p.state == "PUBLISHED" && !lapsed.contains(&p.integration.id)) {
+    for p in posts.iter().filter(|p| p.state == "PUBLISHED" && !lapsed.contains(&p.integration.id) && !recent.contains(&p.id)) {
         match client.post_analytics(&p.id, 30).await {
             Ok(v) => post_replies.push((p.id.clone(), v)),
             Err(e) => problems.push(format!("post {}: {e}", p.id)),
@@ -257,14 +266,14 @@ pub fn post_table(store: &GroupStore, group_id: &str, days: i64) -> Result<PostT
     Ok(PostTable { refreshed_at: get_meta(&db, "refreshed_at"), labels: labels.into_iter().collect(), rows })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn post_metrics_table(state: State<AppState>, group_id: String, days: i64) -> Result<PostTable, String> {
     state.store.get(&group_id)?;
     post_table(&state.store, &group_id, days.clamp(1, 3650))
 }
 
 /// Saved daily history for one account: label -> [(day, value)].
-#[tauri::command]
+#[tauri::command(async)]
 pub fn account_history(
     state: State<AppState>,
     group_id: String,
@@ -313,7 +322,7 @@ pub fn table_csv(t: &PostTable) -> String {
     out
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn export_posts_csv(state: State<AppState>, group_id: String, days: i64, path: String) -> Result<usize, String> {
     state.store.get(&group_id)?;
     let path = if path.to_lowercase().ends_with(".csv") { path } else { format!("{path}.csv") };

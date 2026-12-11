@@ -26,14 +26,16 @@ export default function Timeline({ group, onNavigate }: { group: Group; onNaviga
 
   const load = useCallback(async () => {
     setError(null);
+    const end = new Date(month.getFullYear(), month.getMonth() + 1, 1);
+    api.listPosts(group.id, month, new Date(end.getTime() - 1), true).then((r) => setPosts(r.data)).catch(() => {});
     try {
-      setItems(await api.listTimeline(group.id));
-      setTodos(await api.listTodos(group.id));
+      const [items, todos] = await Promise.all([api.listTimeline(group.id), api.listTodos(group.id)]);
+      setItems(items);
+      setTodos(todos);
     } catch (e) {
       setError(String(e));
     }
     try {
-      const end = new Date(month.getFullYear(), month.getMonth() + 1, 1);
       const r = await api.listPosts(group.id, month, new Date(end.getTime() - 1));
       setPosts(r.data);
       setPostsNote(r.offline ? "Scheduled posts are from the last saved copy." : null);

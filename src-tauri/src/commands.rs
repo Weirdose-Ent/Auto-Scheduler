@@ -19,14 +19,29 @@ fn client_for(state: &AppState, group_id: &str) -> Result<(Group, PostizClient),
     Ok((group, client))
 }
 
-/// Fresh account list for the group (and cache it for offline use).
+/// How long the saved account list is trusted before asking Postiz again.
+/// Accounts rarely change, and Postiz only allows so many calls an hour.
+const ACCOUNTS_FRESH_MINUTES: u64 = 15;
+
+/// Age of a cached file in the group's folder, if it exists.
+fn cache_age(state: &AppState, group_id: &str, name: &str) -> Option<std::time::Duration> {
+    let modified = std::fs::metadata(state.store.group_dir(group_id).join(name)).ok()?.modified().ok()?;
+    modified.elapsed().ok()
+}
+
+/// The group's account list: the saved copy if it's recent, otherwise fresh from Postiz.
 async fn group_accounts(state: &AppState, group: &Group, client: &PostizClient) -> Result<Vec<Integration>, String> {
+    if cache_age(state, &group.id, "accounts.json").is_some_and(|a| a.as_secs() < ACCOUNTS_FRESH_MINUTES * 60) {
+        if let Some(a) = state.store.read_cache::<Vec<Integration>>(&group.id, "accounts.json") {
+            return Ok(a);
+        }
+    }
     let accounts = client.integrations(group.customer_id.as_deref()).await.map_err(|e| e.to_string())?;
     state.store.write_cache(&group.id, "accounts.json", &accounts)?;
     Ok(accounts)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_groups(state: State<AppState>) -> Vec<Group> {
     state.store.list()
 }
@@ -41,7 +56,7 @@ pub struct GroupWithKey {
     pub has_meta_token: bool,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_group(state: State<AppState>, group_id: String) -> Result<GroupWithKey, String> {
     let group = state.store.get(&group_id)?;
     Ok(GroupWithKey {
@@ -52,7 +67,7 @@ pub fn get_group(state: State<AppState>, group_id: String) -> Result<GroupWithKe
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn save_group(
     state: State<AppState>,
     group: Group,
@@ -73,7 +88,7 @@ pub fn save_group(
     Ok(saved)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_group(state: State<AppState>, group_id: String) -> Result<(), String> {
     state.store.delete(&group_id)
 }
@@ -94,7 +109,16 @@ pub struct Cached<T> {
 }
 
 #[tauri::command]
-pub async fn list_accounts(state: State<'_, AppState>, group_id: String) -> Result<Cached<Vec<Integration>>, String> {
+pub async fn list_accounts(
+    state: State<'_, AppState>,
+    group_id: String,
+    cached_only: Option<bool>,
+) -> Result<Cached<Vec<Integration>>, String> {
+    if cached_only == Some(true) {
+        state.store.get(&group_id)?;
+        let data = state.store.read_cache(&group_id, "accounts.json").unwrap_or_default();
+        return Ok(Cached { data, offline: false, error: None });
+    }
     let (group, client) = client_for(&state, &group_id)?;
     match group_accounts(&state, &group, &client).await {
         Ok(data) => Ok(Cached { data, offline: false, error: None }),
@@ -112,7 +136,12 @@ pub async fn list_posts(
     group_id: String,
     start: DateTime<Utc>,
     end: DateTime<Utc>,
+    cached_only: Option<bool>,
 ) -> Result<Cached<Vec<Post>>, String> {
+    if cached_only == Some(true) {
+        state.store.get(&group_id)?;
+        return Ok(Cached { data: cached_posts_in(&state, &group_id, start, end), offline: false, error: None });
+    }
     let (group, client) = client_for(&state, &group_id)?;
     let fetched = async {
         let accounts = group_accounts(&state, &group, &client).await?;
@@ -122,20 +151,24 @@ pub async fn list_posts(
     .await;
     match fetched {
         Ok(posts) => {
-            state.store.write_cache(&group_id, "posts.json", &posts)?;
+            // Merge into the saved copy (it holds every week looked at), replacing this range.
+            let mut saved: Vec<Post> = state.store.read_cache(&group_id, "posts.json").unwrap_or_default();
+            saved.retain(|p| !in_range(p, start, end) && !posts.iter().any(|n| n.id == p.id));
+            saved.extend(posts.iter().cloned());
+            state.store.write_cache(&group_id, "posts.json", &saved)?;
             Ok(Cached { data: posts, offline: false, error: None })
         }
-        Err(e) => {
-            let cached: Vec<Post> = state.store.read_cache(&group_id, "posts.json").unwrap_or_default();
-            let in_range = cached
-                .into_iter()
-                .filter(|p| {
-                    p.publish_date.parse::<DateTime<Utc>>().map(|d| d >= start && d <= end).unwrap_or(true)
-                })
-                .collect();
-            Ok(Cached { data: in_range, offline: true, error: Some(e) })
-        }
+        Err(e) => Ok(Cached { data: cached_posts_in(&state, &group_id, start, end), offline: true, error: Some(e) }),
     }
+}
+
+fn in_range(p: &Post, start: DateTime<Utc>, end: DateTime<Utc>) -> bool {
+    p.publish_date.parse::<DateTime<Utc>>().map(|d| d >= start && d <= end).unwrap_or(false)
+}
+
+fn cached_posts_in(state: &AppState, group_id: &str, start: DateTime<Utc>, end: DateTime<Utc>) -> Vec<Post> {
+    let cached: Vec<Post> = state.store.read_cache(group_id, "posts.json").unwrap_or_default();
+    cached.into_iter().filter(|p| in_range(p, start, end)).collect()
 }
 
 #[tauri::command]
@@ -274,7 +307,7 @@ pub async fn retry_post(
     Ok(created)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn retried_posts(state: State<AppState>, group_id: String) -> Vec<String> {
     state.store.read_cache(&group_id, "retried.json").unwrap_or_default()
 }
@@ -290,10 +323,20 @@ pub async fn account_analytics(
     group_id: String,
     account_id: String,
     days: u32,
+    cached_only: Option<bool>,
 ) -> Result<Cached<Value>, String> {
     let days = check_days(days)?;
-    let (group, client) = client_for(&state, &group_id)?;
     let cache_name = format!("analytics-{}-{}.json", account_id.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>(), days);
+    state.store.get(&group_id)?;
+    // Platform numbers move slowly: a copy from the last hour is shown without asking Postiz again.
+    let recent = cache_age(&state, &group_id, &cache_name).is_some_and(|a| a.as_secs() < 3600);
+    if cached_only == Some(true) || recent {
+        let data = state.store.read_cache(&group_id, &cache_name).unwrap_or(Value::Null);
+        if cached_only == Some(true) || !data.is_null() {
+            return Ok(Cached { data, offline: false, error: None });
+        }
+    }
+    let (group, client) = client_for(&state, &group_id)?;
     let fetched = async {
         let accounts = group_accounts(&state, &group, &client).await?;
         groups::owned_integrations(&[account_id.clone()], &accounts)?;
@@ -323,7 +366,7 @@ pub async fn post_analytics(state: State<'_, AppState>, group_id: String, post_i
 }
 
 /// Shows and focuses the main window (used by the global shortcut).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn show_window(app: tauri::AppHandle) {
     use tauri::Manager;
     if let Some(w) = app.get_webview_window("main") {

@@ -143,13 +143,13 @@ fn group_exists(state: &AppState, group_id: &str) -> Result<(), String> {
     state.store.get(group_id).map(|_| ())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_todos(state: State<AppState>, group_id: String) -> Result<Vec<Todo>, String> {
     group_exists(&state, &group_id)?;
     Ok(state.store.read_cache(&group_id, TODOS).unwrap_or_default())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn save_todo(state: State<AppState>, group_id: String, todo: Todo) -> Result<Todo, String> {
     group_exists(&state, &group_id)?;
     let timeline: Vec<TimelineItem> = state.store.read_cache(&group_id, TIMELINE).unwrap_or_default();
@@ -160,7 +160,7 @@ pub fn save_todo(state: State<AppState>, group_id: String, todo: Todo) -> Result
     Ok(todo)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_todo(state: State<AppState>, group_id: String, todo_id: String) -> Result<(), String> {
     group_exists(&state, &group_id)?;
     let list: Vec<Todo> = state.store.read_cache(&group_id, TODOS).unwrap_or_default();
@@ -170,7 +170,7 @@ pub fn delete_todo(state: State<AppState>, group_id: String, todo_id: String) ->
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_timeline(state: State<AppState>, group_id: String) -> Result<Vec<TimelineItem>, String> {
     group_exists(&state, &group_id)?;
     let mut list: Vec<TimelineItem> = state.store.read_cache(&group_id, TIMELINE).unwrap_or_default();
@@ -178,7 +178,7 @@ pub fn list_timeline(state: State<AppState>, group_id: String) -> Result<Vec<Tim
     Ok(list)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn save_timeline_item(state: State<AppState>, group_id: String, item: TimelineItem) -> Result<TimelineItem, String> {
     group_exists(&state, &group_id)?;
     let item = validate_item(item)?;
@@ -189,7 +189,7 @@ pub fn save_timeline_item(state: State<AppState>, group_id: String, item: Timeli
 }
 
 /// Deletes a Timeline item; its To-Dos are kept and just unlinked.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_timeline_item(state: State<AppState>, group_id: String, item_id: String) -> Result<(), String> {
     group_exists(&state, &group_id)?;
     let list: Vec<TimelineItem> = state.store.read_cache(&group_id, TIMELINE).unwrap_or_default();

@@ -135,12 +135,12 @@ fn urlencode(s: &str) -> String {
         .collect()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn phone_site_settings(state: State<AppState>) -> PhoneSiteInfo {
     PhoneSiteInfo { settings: read(&state, SETTINGS), has_token: token().is_some(), status: read(&state, STATUS) }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn save_phone_site_settings(
     state: State<AppState>,
     settings: PhoneSiteSettings,

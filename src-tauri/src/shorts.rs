@@ -121,12 +121,12 @@ pub fn parse_report(v: &Value) -> Vec<ShortClip> {
         .unwrap_or_default()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn shorts_settings(state: State<AppState>) -> ShortsSettings {
     load(&state)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn save_shorts_settings(state: State<AppState>, settings: ShortsSettings) -> Result<ShortsSettings, String> {
     let clean = |s: Option<String>| s.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
     let s = ShortsSettings { script_dir: clean(settings.script_dir), out_dir: clean(settings.out_dir) };
@@ -162,7 +162,7 @@ fn find_resolve() -> Option<String> {
     resolve_candidates().into_iter().find(|p| p.exists()).map(|p| p.display().to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn check_shorts(app: AppHandle, state: State<AppState>, group_id: String) -> Result<ShortsCheck, String> {
     let group = state.store.get(&group_id)?;
     let python = python_version();

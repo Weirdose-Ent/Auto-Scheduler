@@ -41,30 +41,41 @@ export default function Analytics({ group }: { group: Group }) {
   const [tab, setTab] = useState<"accounts" | "posts">("accounts");
 
   useEffect(() => {
+    const apply = (r: { data: Account[] }) => {
+      const list = r.data.filter((a) => !a.disabled);
+      if (!list.length) return;
+      setAccounts(list);
+      setAccountId((cur) => cur ?? list[0]?.id ?? null);
+    };
+    api.listAccounts(group.id, true).then(apply).catch(() => {});
     api
       .listAccounts(group.id)
-      .then((r) => {
-        const list = r.data.filter((a) => !a.disabled);
-        setAccounts(list);
-        setAccountId((cur) => cur ?? list[0]?.id ?? null);
-      })
+      .then(apply)
       .catch((e) => setError(String(e)));
   }, [group.id]);
 
   useEffect(() => {
     if (!accountId) return;
-    setLoading(true);
     setError(null);
+    let fresh = false;
+    // Saved numbers first (instant); the spinner only shows if there are none yet.
+    api
+      .accountAnalytics(group.id, accountId, days, true)
+      .then((r) => {
+        if (fresh) return;
+        const saved = Array.isArray(r.data) ? r.data : [];
+        setSeries(saved);
+        setLoading(saved.length === 0);
+      })
+      .catch(() => setLoading(true));
     api
       .accountAnalytics(group.id, accountId, days)
       .then((r) => {
+        fresh = true;
         setSeries(Array.isArray(r.data) ? r.data : []);
         setOffline(r.offline ? r.error ?? "Postiz is offline" : null);
       })
-      .catch((e) => {
-        setSeries([]);
-        setError(String(e));
-      })
+      .catch((e) => setError(String(e)))
       .finally(() => setLoading(false));
   }, [group.id, accountId, days]);
 

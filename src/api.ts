@@ -143,9 +143,10 @@ export const api = {
   runShorts: (groupId: string, options: ShortsRunOptions) => invoke<ShortsReport>("run_shorts", { groupId, options }),
   deleteGroup: (groupId: string) => invoke<void>("delete_group", { groupId }),
   testConnection: (groupId: string) => invoke<boolean>("test_connection", { groupId }),
-  listAccounts: (groupId: string) => invoke<Cached<Account[]>>("list_accounts", { groupId }),
-  listPosts: (groupId: string, start: Date, end: Date) =>
-    invoke<Cached<Post[]>>("list_posts", { groupId, start: start.toISOString(), end: end.toISOString() }),
+  /** cachedOnly: the saved copy straight away, no call to Postiz (show it, then load fresh). */
+  listAccounts: (groupId: string, cachedOnly = false) => invoke<Cached<Account[]>>("list_accounts", { groupId, cachedOnly }),
+  listPosts: (groupId: string, start: Date, end: Date, cachedOnly = false) =>
+    invoke<Cached<Post[]>>("list_posts", { groupId, start: start.toISOString(), end: end.toISOString(), cachedOnly }),
   createPost: (groupId: string, post: NewPost) => invoke<unknown>("create_post", { groupId, post }),
   deletePost: (groupId: string, postId: string) => invoke<void>("delete_post", { groupId, postId }),
   exportPhoneSite: (outDir: string) =>
@@ -154,8 +155,8 @@ export const api = {
   retryPost: (groupId: string, postId: string, when?: Date) =>
     invoke<unknown>("retry_post", { groupId, postId, when: when?.toISOString() ?? null }),
   retriedPosts: (groupId: string) => invoke<string[]>("retried_posts", { groupId }),
-  accountAnalytics: (groupId: string, accountId: string, days: number) =>
-    invoke<Cached<AnalyticsSeries[] | null>>("account_analytics", { groupId, accountId, days }),
+  accountAnalytics: (groupId: string, accountId: string, days: number, cachedOnly = false) =>
+    invoke<Cached<AnalyticsSeries[] | null>>("account_analytics", { groupId, accountId, days, cachedOnly }),
   postAnalytics: (groupId: string, postId: string, days: number) =>
     invoke<AnalyticsSeries[] | null>("post_analytics", { groupId, postId, days }),
   showWindow: () => invoke<void>("show_window"),

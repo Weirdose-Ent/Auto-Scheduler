@@ -45,14 +45,22 @@ export default function Schedule({
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
+    // Show the saved copy at once, then swap in Postiz's answer when it arrives.
+    let showedSaved = false;
+    api
+      .listPosts(group.id, weekStart, weekEnd, true)
+      .then((r) => {
+        if (!showedSaved && r.data.length) setPosts(r.data);
+      })
+      .catch(() => {});
+    api.retriedPosts(group.id).then(setRetried).catch(() => {});
     try {
       const res = await api.listPosts(group.id, weekStart, weekEnd);
-      setRetried(await api.retriedPosts(group.id));
+      showedSaved = true;
       setPosts(res.data);
       setOffline(res.offline ? res.error ?? "Postiz is offline" : null);
     } catch (e) {
       setError(String(e));
-      setPosts([]);
     } finally {
       setLoading(false);
     }
@@ -95,7 +103,7 @@ export default function Schedule({
   const fmtRange = `${weekStart.toLocaleDateString(undefined, { day: "numeric", month: "short" })} – ${weekEnd.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}`;
 
   return (
-    <section>
+    <section className="schedule-view">
       <header className="view-head">
         <div>
           <h1>Schedule</h1>
@@ -137,7 +145,7 @@ export default function Schedule({
           return (
             <div key={d.toISOString()} className={today ? "day today" : "day"}>
               <div className="day-head">{d.toLocaleDateString(undefined, { weekday: "short", day: "numeric" })}</div>
-              {items.length === 0 && <div className="day-empty">—</div>}
+              {items.length === 0 && <div className="day-empty">Nothing scheduled</div>}
               {items.map((p) => (
                 <article key={p.id} className={`post state-${p.state.toLowerCase()}`}>
                   <div className="post-top">
