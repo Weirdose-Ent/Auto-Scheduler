@@ -150,8 +150,17 @@ pub async fn refresh_group(store: &GroupStore, group: &Group, client: &PostizCli
             Err(e) => problems.push(format!("{}: {e}", a.name)),
         }
     }
+    // Postiz allows a limited number of calls an hour: skip posts whose numbers were
+    // fetched in the last 20 hours (the table still shows those).
+    let recent: BTreeSet<String> = {
+        let db = open(store, &group.id)?;
+        let since = (now - Duration::hours(20)).to_rfc3339();
+        let mut stmt = db.prepare("SELECT DISTINCT post_id FROM post_metrics WHERE fetched_at >= ?1").map_err(|e| e.to_string())?;
+        let ids = stmt.query_map(params![since], |r| r.get::<_, String>(0)).map_err(|e| e.to_string())?;
+        ids.filter_map(Result::ok).collect()
+    };
     let mut post_replies = vec![];
-    for p in posts.iter().filter(|p| p.state == "PUBLISHED" && !lapsed.contains(&p.integration.id)) {
+    for p in posts.iter().filter(|p| p.state == "PUBLISHED" && !lapsed.contains(&p.integration.id) && !recent.contains(&p.id)) {
         match client.post_analytics(&p.id, 30).await {
             Ok(v) => post_replies.push((p.id.clone(), v)),
             Err(e) => problems.push(format!("post {}: {e}", p.id)),
@@ -257,14 +266,14 @@ pub fn post_table(store: &GroupStore, group_id: &str, days: i64) -> Result<PostT
     Ok(PostTable { refreshed_at: get_meta(&db, "refreshed_at"), labels: labels.into_iter().collect(), rows })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn post_metrics_table(state: State<AppState>, group_id: String, days: i64) -> Result<PostTable, String> {
     state.store.get(&group_id)?;
     post_table(&state.store, &group_id, days.clamp(1, 3650))
 }
 
 /// Saved daily history for one account: label -> [(day, value)].
-#[tauri::command]
+#[tauri::command(async)]
 pub fn account_history(
     state: State<AppState>,
     group_id: String,
@@ -285,6 +294,99 @@ pub fn account_history(
         out.entry(label).or_default().push((day, v));
     }
     Ok(out)
+}
+
+/// The few headline numbers the Overview adds up across platforms. Postiz names
+/// metrics differently per platform, so labels are matched by keywords.
+pub const CATEGORIES: [(&str, &[&str]); 5] = [
+    ("Followers", &["follower", "subscriber", "fans"]),
+    ("Views", &["view", "impression", "play"]),
+    ("Likes", &["like", "reaction"]),
+    ("Comments", &["comment"]),
+    ("Shares", &["share"]),
+];
+
+pub fn category_of(label: &str) -> Option<&'static str> {
+    let l = label.to_lowercase();
+    // "Followers gained" style labels are changes, not running counts: leave them out.
+    if l.contains("lost") || l.contains("gained") || l.contains("unfollow") {
+        return None;
+    }
+    CATEGORIES.iter().find(|(_, words)| words.iter().any(|w| l.contains(w))).map(|(c, _)| *c)
+}
+
+#[derive(Serialize, Debug, Default, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct OverviewItem {
+    pub category: String,
+    pub total: f64,
+    /// platform id -> total
+    pub by_platform: BTreeMap<String, f64>,
+    /// day -> total across accounts
+    pub daily: BTreeMap<String, f64>,
+}
+
+/// rows: (account id, platform, label, day, value). Followers count the latest day per
+/// account; everything else is summed over the period. One label per account and
+/// category (the first in alphabetical order) so e.g. "Views" and "Video views" don't double up.
+pub fn build_overview(rows: &[(String, String, String, String, f64)]) -> Vec<OverviewItem> {
+    let mut chosen: BTreeMap<(String, &'static str), String> = BTreeMap::new();
+    for (acc, _, label, _, _) in rows {
+        if let Some(c) = category_of(label) {
+            let e = chosen.entry((acc.clone(), c)).or_insert_with(|| label.clone());
+            if label < e {
+                *e = label.clone();
+            }
+        }
+    }
+    let mut items: BTreeMap<&'static str, OverviewItem> = BTreeMap::new();
+    let mut latest: BTreeMap<(String, &'static str), (String, f64, String)> = BTreeMap::new();
+    for (acc, platform, label, day, v) in rows {
+        let Some(c) = category_of(label) else { continue };
+        if chosen.get(&(acc.clone(), c)) != Some(label) {
+            continue;
+        }
+        let item = items.entry(c).or_insert_with(|| OverviewItem { category: c.into(), ..Default::default() });
+        *item.daily.entry(day.clone()).or_default() += v;
+        if c == "Followers" {
+            let e = latest.entry((acc.clone(), c)).or_insert((day.clone(), *v, platform.clone()));
+            if day >= &e.0 {
+                *e = (day.clone(), *v, platform.clone());
+            }
+        } else {
+            item.total += v;
+            *item.by_platform.entry(platform.clone()).or_default() += v;
+        }
+    }
+    for ((_, c), (_, v, platform)) in latest {
+        let item = items.get_mut(c).unwrap();
+        item.total += v;
+        *item.by_platform.entry(platform).or_default() += v;
+    }
+    CATEGORIES.iter().filter_map(|(c, _)| items.remove(c)).collect()
+}
+
+/// Totals across every account in the group, from the saved history (no Postiz call).
+#[tauri::command(async)]
+pub fn analytics_overview(state: State<AppState>, group_id: String, days: i64) -> Result<Vec<OverviewItem>, String> {
+    state.store.get(&group_id)?;
+    let accounts: Vec<Integration> = state.store.read_cache(&group_id, "accounts.json").unwrap_or_default();
+    let db = open(&state.store, &group_id)?;
+    let since = (Utc::now() - Duration::days(days.clamp(1, 3650))).format("%Y-%m-%d").to_string();
+    let mut stmt = db
+        .prepare("SELECT account_id, label, day, value FROM account_metrics WHERE day >= ?1")
+        .map_err(|e| e.to_string())?;
+    let rows: Vec<(String, String, String, String, f64)> = stmt
+        .query_map(params![since], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, f64>(3)?)))
+        .map_err(|e| e.to_string())?
+        .filter_map(Result::ok)
+        // only accounts still in the group
+        .filter_map(|(acc, label, day, v)| {
+            let a = accounts.iter().find(|a| a.id == acc && !a.disabled)?;
+            Some((acc, a.identifier.clone(), label, day, v))
+        })
+        .collect();
+    Ok(build_overview(&rows))
 }
 
 fn csv_cell(s: &str) -> String {
@@ -313,7 +415,7 @@ pub fn table_csv(t: &PostTable) -> String {
     out
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn export_posts_csv(state: State<AppState>, group_id: String, days: i64, path: String) -> Result<usize, String> {
     state.store.get(&group_id)?;
     let path = if path.to_lowercase().ends_with(".csv") { path } else { format!("{path}.csv") };
@@ -349,6 +451,27 @@ mod tests {
             { "label": "Likes", "data": [ { "total": "7", "date": "2026-12-01" }, { "total": "n/a", "date": "2026-12-02" } ] },
             { "nolabel": true }
         ])
+    }
+
+    #[test]
+    fn overview_adds_up_across_platforms() {
+        let r = |a: &str, p: &str, l: &str, d: &str, v: f64| (a.to_string(), p.to_string(), l.to_string(), d.to_string(), v);
+        let rows = vec![
+            r("ig", "instagram", "Followers", "2026-12-01", 100.0),
+            r("ig", "instagram", "Followers", "2026-12-02", 110.0),
+            r("ig", "instagram", "Views", "2026-12-01", 50.0),
+            r("ig", "instagram", "Views", "2026-12-02", 70.0),
+            r("fb", "facebook", "Page followers", "2026-12-02", 40.0),
+            r("fb", "facebook", "Media views", "2026-12-02", 30.0),
+            r("yt", "youtube", "Subscribers gained", "2026-12-02", 5.0),
+        ];
+        let o = build_overview(&rows);
+        let get = |c: &str| o.iter().find(|i| i.category == c).unwrap();
+        assert_eq!(get("Followers").total, 150.0); // latest IG + FB, "gained" ignored
+        assert_eq!(get("Views").total, 150.0);
+        assert_eq!(get("Views").by_platform["instagram"], 120.0);
+        assert_eq!(get("Views").daily["2026-12-02"], 100.0);
+        assert_eq!(o[0].category, "Followers");
     }
 
     #[test]

@@ -73,6 +73,10 @@ export default function Settings({
   const [hasMeta, setHasMeta] = useState(false);
   const [msg, setMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [phoneMsg, setPhoneMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [area, setArea] = useState<"groups" | "computer" | "phone">("groups");
+  const [adding, setAdding] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [manual, setManual] = useState(false);
 
   useEffect(() => {
     if (!editing.id) {
@@ -141,163 +145,312 @@ export default function Settings({
   }
 
   async function remove() {
-    if (!confirm(`Remove the group "${editing.name}" from this Mac? Nothing is deleted in Postiz.`)) return;
+    if (!confirm(`Remove the group "${editing.name}" from this computer? Nothing is deleted in Postiz.`)) return;
     await api.deleteGroup(editing.id);
     setEditing(blank);
     onChanged();
   }
+
+  // Open the active group straight away instead of an empty "New group" form.
+  useEffect(() => {
+    if (!editing.id && !adding) {
+      const g = groups.find((x) => x.id === activeId) ?? groups[0];
+      if (g) edit(g);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [groups, activeId]);
+
+  const calendarOn = !!editing.calendarUser?.trim() && hasCalPass;
 
   return (
     <section>
       <header className="view-head">
         <div>
           <h1>Settings</h1>
-          <p className="muted">Groups keep each set of accounts separate. Data is never combined across groups.</p>
+          <p className="muted">Your groups, your team and this computer.</p>
+        </div>
+        <div className="row">
+          {(["groups", "computer", "phone"] as const).map((a) => (
+            <button key={a} className={area === a ? "primary" : ""} onClick={() => setArea(a)}>
+              {a === "groups" ? "Groups" : a === "computer" ? "This computer" : "Phone site"}
+            </button>
+          ))}
         </div>
       </header>
 
-      {groups.length === 0 && (
-        <div className="welcome">
-          <h2>Welcome to Auto Scheduler</h2>
-          <p>Four quick steps, about five minutes:</p>
-          <ol>
-            <li>
-              <strong>Add your first group</strong> below: give it a name, keep the Postiz address, and paste the API key
-              from Postiz → Settings → Public API. Ask Leon if you don't have one.
-            </li>
-            <li>
-              <strong>Shared To-Do list and Timeline:</strong> the address <code>https://cal.weirdose.com/team</code> is
-              already filled in. Add the username and password Leon gave you, so you see the same list as the team.
-            </li>
-            <li>
-              <strong>This computer:</strong> turn on "Open at login" and the keyboard shortcut if you want the app one keypress
-              away.
-            </li>
-            <li>
-              <strong>Making shorts (optional):</strong> needs DaVinci Resolve Studio with scripting set to "Local"
-              (Preferences → System → General) and Python 3. Open <em>Make shorts</em> to check both, and pick where finished
-              shorts are saved.
-            </li>
-          </ol>
-          <p className="note">Keys and passwords are kept in this computer's Keychain / Credential Manager, never in a file.</p>
-        </div>
+      {area === "computer" && <ThisComputer />}
+      {area === "phone" && <PhoneSite hasGroups={groups.length > 0} exportPhone={exportPhone} phoneMsg={phoneMsg} />}
+
+      {area === "groups" && ((groups.length === 0 && !manual) || adding) && (
+        <JoinGroup
+          first={groups.length === 0}
+          onJoined={() => {
+            setAdding(false);
+            onChanged();
+          }}
+          onManual={() => {
+            setAdding(false);
+            setManual(true);
+            edit(blank);
+            setShowAdvanced(true);
+          }}
+          onCancel={groups.length ? () => setAdding(false) : undefined}
+        />
       )}
 
-      <ThisComputer />
-
-      <h2 className="section-title">Groups</h2>
-      <div className="settings">
-        <div className="group-list">
-          {groups.map((g) => (
-            <button key={g.id} className={editing.id === g.id ? "nav active" : "nav"} onClick={() => edit(g)}>
-              {g.name}
-              {g.id === activeId && <small>active</small>}
-            </button>
-          ))}
-          <button className="nav" onClick={() => edit(blank)}>
-            + New group
-          </button>
-        </div>
-
-        <div className="panel">
-          <h2>{editing.id ? "Edit group" : "New group"}</h2>
-          <label className="field">
-            <span>Name</span>
-            <input value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} placeholder="e.g. Weirdose" />
-          </label>
-          <label className="field">
-            <span>Postiz address</span>
-            <input value={editing.server} onChange={(e) => setEditing({ ...editing, server: e.target.value })} />
-          </label>
-          <label className="field">
-            <span>Postiz customer ID (optional)</span>
-            <input
-              value={editing.customerId ?? ""}
-              onChange={(e) => setEditing({ ...editing, customerId: e.target.value })}
-              placeholder="Limits this group to one Postiz customer's channels"
-            />
-          </label>
-          <label className="field">
-            <span>Postiz API key {hasKey && <em className="muted">(saved in Keychain)</em>}</span>
-            <input
-              type="password"
-              value={apiKey}
-              onChange={(e) => setApiKey(e.target.value)}
-              placeholder={hasKey ? "Leave blank to keep the saved key" : "Postiz → Settings → Public API"}
-            />
-          </label>
-          <fieldset className="platform">
-            <legend>Shared To-Do list and Timeline (Radicale)</legend>
-            <p className="note">
-              Fill in your Radicale login to share To-Dos and the Timeline with the team. Leave the username blank to keep them on this computer only.
-            </p>
-            <label className="field">
-              <span>Calendar address</span>
-              <input
-                value={editing.calendarUrl ?? ""}
-                onChange={(e) => setEditing({ ...editing, calendarUrl: e.target.value })}
-                placeholder={DEFAULT_CALENDAR}
-              />
-            </label>
-            <div className="row">
-              <label className="field">
-                <span>Username</span>
-                <input value={editing.calendarUser ?? ""} onChange={(e) => setEditing({ ...editing, calendarUser: e.target.value })} />
-              </label>
-              <label className="field">
-                <span>Password {hasCalPass && <em className="muted">(saved in Keychain)</em>}</span>
-                <input
-                  type="password"
-                  value={calPass}
-                  onChange={(e) => setCalPass(e.target.value)}
-                  placeholder={hasCalPass ? "Leave blank to keep it" : ""}
-                />
-              </label>
-            </div>
-            {editing.calendarPrefix && (
-              <p className="note">
-                Calendars: {editing.calendarPrefix}-todo and {editing.calendarPrefix}-timeline (also visible in Apple Calendar and
-                Reminders).
-              </p>
-            )}
-          </fieldset>
-          <fieldset className="platform">
-            <legend>Instagram skip rate (optional)</legend>
-            <p className="note">
-              Postiz doesn't report skip rate. Paste a Meta access token with instagram_manage_insights and pages_read_engagement
-              (a System User token from Business Settings doesn't expire) to add Skip rate and Hook score to Analytics.
-            </p>
-            <label className="field">
-              <span>Meta access token {hasMeta && <em className="muted">(saved in Keychain)</em>}</span>
-              <input
-                type="password"
-                value={metaToken}
-                onChange={(e) => setMetaToken(e.target.value)}
-                placeholder={hasMeta ? "Leave blank to keep it" : ""}
-              />
-            </label>
-          </fieldset>
-          {msg && <div className={`banner ${msg.kind === "ok" ? "ok" : "error"}`}>{msg.text}</div>}
-          <div className="row end">
-            {editing.id && (
-              <>
-                <button className="danger" onClick={remove}>
-                  Remove
-                </button>
-                <button onClick={test} disabled={!hasKey}>
-                  Test connection
-                </button>
-              </>
-            )}
-            <button className="primary" onClick={save}>
-              Save
+      {area === "groups" && (groups.length > 0 || manual) && !adding && (
+        <>
+          <div className="accounts tabs">
+            {groups.map((g) => (
+              <button key={g.id} className={editing.id === g.id ? "acct-pill on" : "acct-pill"} onClick={() => edit(g)}>
+                {g.name}
+              </button>
+            ))}
+            <button className="acct-pill" onClick={() => setAdding(true)}>
+              + Add a group
             </button>
           </div>
-        </div>
-      </div>
 
-      <PhoneSite hasGroups={groups.length > 0} exportPhone={exportPhone} phoneMsg={phoneMsg} />
+          <div className="panel">
+            <label className="field">
+              <span>Group name</span>
+              <input value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} placeholder="e.g. Weirdose" />
+            </label>
+
+            <div className="status-list">
+              <div>
+                <span className={hasKey ? "dot ok" : "dot"} /> {hasKey ? "Connected to Postiz" : "Not connected to Postiz yet"}
+                {hasKey && editing.id && (
+                  <button className="link" onClick={test}>
+                    Check
+                  </button>
+                )}
+              </div>
+              <div>
+                <span className={calendarOn ? "dot ok" : "dot"} />{" "}
+                {calendarOn ? `Shared To-Do list and Timeline on (signed in as ${editing.calendarUser})` : "Shared To-Do list and Timeline off: this computer only"}
+              </div>
+            </div>
+
+            {editing.id && hasKey && <InviteBox groupId={editing.id} groupName={editing.name} />}
+
+            <details className="advanced" open={showAdvanced} onToggle={(e) => setShowAdvanced((e.target as HTMLDetailsElement).open)}>
+              <summary>Advanced</summary>
+              <label className="field">
+                <span>Postiz address</span>
+                <input value={editing.server} onChange={(e) => setEditing({ ...editing, server: e.target.value })} />
+              </label>
+              <label className="field">
+                <span>Postiz customer ID (optional)</span>
+                <input
+                  value={editing.customerId ?? ""}
+                  onChange={(e) => setEditing({ ...editing, customerId: e.target.value })}
+                  placeholder="Limits this group to one Postiz customer's channels"
+                />
+              </label>
+              <label className="field">
+                <span>Postiz API key {hasKey && <em className="muted">(saved)</em>}</span>
+                <input
+                  type="password"
+                  value={apiKey}
+                  onChange={(e) => setApiKey(e.target.value)}
+                  placeholder={hasKey ? "Leave blank to keep the saved key" : "Postiz → Settings → Public API"}
+                />
+              </label>
+              <label className="field">
+                <span>Shared calendar address</span>
+                <input
+                  value={editing.calendarUrl ?? ""}
+                  onChange={(e) => setEditing({ ...editing, calendarUrl: e.target.value })}
+                  placeholder={DEFAULT_CALENDAR}
+                />
+              </label>
+              <div className="row">
+                <label className="field">
+                  <span>Calendar username</span>
+                  <input value={editing.calendarUser ?? ""} onChange={(e) => setEditing({ ...editing, calendarUser: e.target.value })} />
+                </label>
+                <label className="field">
+                  <span>Calendar password {hasCalPass && <em className="muted">(saved)</em>}</span>
+                  <input type="password" value={calPass} onChange={(e) => setCalPass(e.target.value)} placeholder={hasCalPass ? "Leave blank to keep it" : ""} />
+                </label>
+              </div>
+              <label className="field">
+                <span>Meta access token for Instagram skip rate {hasMeta && <em className="muted">(saved)</em>}</span>
+                <input
+                  type="password"
+                  value={metaToken}
+                  onChange={(e) => setMetaToken(e.target.value)}
+                  placeholder={hasMeta ? "Leave blank to keep it" : "Optional: adds skip rate and hook scores"}
+                />
+              </label>
+              <p className="note">Keys and passwords are kept in this computer's Keychain / Credential Manager, never in a file.</p>
+            </details>
+
+            {msg && <div className={`banner ${msg.kind === "ok" ? "ok" : "error"}`}>{msg.text}</div>}
+            <div className="row end">
+              {editing.id && (
+                <button className="danger" onClick={remove}>
+                  Remove from this computer
+                </button>
+              )}
+              <button className="primary" onClick={save}>
+                Save
+              </button>
+            </div>
+          </div>
+        </>
+      )}
     </section>
+  );
+}
+
+/** Join a group with the code and passcode a teammate sent. */
+function JoinGroup({
+  first,
+  onJoined,
+  onManual,
+  onCancel,
+}: {
+  first: boolean;
+  onJoined: () => void;
+  onManual: () => void;
+  onCancel?: () => void;
+}) {
+  const [code, setCode] = useState("");
+  const [passcode, setPasscode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function join() {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.acceptInvite(code, passcode);
+      onJoined();
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="panel join">
+      <h2>{first ? "Welcome to Auto Scheduler" : "Add a group"}</h2>
+      <p className="muted">Paste the invite code and passcode you were sent. Everything else is set up for you.</p>
+      <label className="field">
+        <span>Invite code</span>
+        <textarea rows={3} value={code} onChange={(e) => setCode(e.target.value)} placeholder="AS1-…" />
+      </label>
+      <label className="field">
+        <span>Passcode</span>
+        <input value={passcode} onChange={(e) => setPasscode(e.target.value)} placeholder="XXXX-XXXX-XXXX" />
+      </label>
+      {error && <div className="banner error">{error}</div>}
+      <div className="row end">
+        <button className="link" onClick={onManual}>
+          Set up a group myself instead
+        </button>
+        {onCancel && <button onClick={onCancel}>Cancel</button>}
+        <button className="primary" onClick={join} disabled={busy || !code.trim() || !passcode.trim()}>
+          {busy ? "Joining…" : "Join group"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Makes an invite for a teammate: a code and a passcode to send separately. */
+function InviteBox({ groupId, groupName }: { groupId: string; groupName: string }) {
+  const [open, setOpen] = useState(false);
+  const [calUser, setCalUser] = useState("");
+  const [calPass, setCalPass] = useState("");
+  const [invite, setInvite] = useState<{ code: string; passcode: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
+
+  async function make() {
+    setBusy(true);
+    setError(null);
+    try {
+      setInvite(await api.createInvite(groupId, calUser || undefined, calPass || undefined));
+      setCalPass("");
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const copy = async (what: string, text: string) => {
+    await navigator.clipboard.writeText(text);
+    setCopied(what);
+  };
+
+  if (!open)
+    return (
+      <div className="row">
+        <button onClick={() => setOpen(true)}>Invite someone to {groupName}</button>
+      </div>
+    );
+  return (
+    <fieldset className="platform">
+      <legend>Invite someone</legend>
+      {!invite ? (
+        <>
+          <p className="note">
+            Optional: their own shared-calendar login (made with radicale-add-user on the PC), so their To-Do list and Timeline
+            sync too.
+          </p>
+          <div className="row">
+            <label className="field">
+              <span>Their calendar username</span>
+              <input value={calUser} onChange={(e) => setCalUser(e.target.value)} />
+            </label>
+            <label className="field">
+              <span>Their calendar password</span>
+              <input type="password" value={calPass} onChange={(e) => setCalPass(e.target.value)} />
+            </label>
+          </div>
+          {error && <div className="banner error">{error}</div>}
+          <div className="row end">
+            <button onClick={() => setOpen(false)}>Cancel</button>
+            <button className="primary" onClick={make} disabled={busy}>
+              {busy ? "Making invite…" : "Make invite"}
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p className="note">
+            Send the code and the passcode <strong>separately</strong>, e.g. the code by email and the passcode by text. They paste
+            both into Settings → Add a group. The code holds this group's Postiz key, so treat it like a password.
+          </p>
+          <label className="field">
+            <span>Invite code</span>
+            <textarea readOnly rows={3} value={invite.code} onFocus={(e) => e.target.select()} />
+          </label>
+          <div className="row">
+            <button onClick={() => copy("code", invite.code)}>{copied === "code" ? "Code copied" : "Copy code"}</button>
+            <span className="passcode">{invite.passcode}</span>
+            <button onClick={() => copy("pass", invite.passcode)}>{copied === "pass" ? "Passcode copied" : "Copy passcode"}</button>
+          </div>
+          <div className="row end">
+            <button
+              onClick={() => {
+                setInvite(null);
+                setOpen(false);
+                setCalUser("");
+                setCopied(null);
+              }}
+            >
+              Done
+            </button>
+          </div>
+        </>
+      )}
+    </fieldset>
   );
 }
 

@@ -1,6 +1,7 @@
 mod caldav;
 mod commands;
 mod groups;
+mod invite;
 mod metrics;
 mod planner;
 mod policy;
@@ -139,6 +140,7 @@ pub fn run() {
             metrics::refresh_analytics,
             metrics::post_metrics_table,
             metrics::account_history,
+            metrics::analytics_overview,
             metrics::export_posts_csv,
             reauth::reauth_status,
             reauth::mark_reconnected,
@@ -148,6 +150,8 @@ pub fn run() {
             shorts::check_shorts,
             shorts::run_shorts,
             policy::policy_status,
+            invite::create_invite,
+            invite::accept_invite,
             policy::accept_policy,
         ])
         .run(tauri::generate_context!())

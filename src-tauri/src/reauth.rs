@@ -91,7 +91,7 @@ pub async fn reauth_status(state: State<'_, AppState>, group_id: String) -> Resu
 }
 
 /// Someone reconnected the account in Postiz: restart its clock.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn mark_reconnected(state: State<AppState>, group_id: String, account_id: String) -> Result<(), String> {
     state.store.get(&group_id)?;
     let mut seen: BTreeMap<String, DateTime<Utc>> = state.store.read_cache(&group_id, SEEN).unwrap_or_default();

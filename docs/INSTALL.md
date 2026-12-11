@@ -19,11 +19,11 @@ Installing a newer version over the top keeps your settings.
 
 1. **Privacy Policy and Terms.** Read both pages, type your name and tick the box.
    You're asked again only if the pages change.
-2. **Add your group** (Settings): a name, the Postiz address
-   `https://postiz.weirdose.com`, and the Postiz API key *from Leon*
-   (Postiz → Settings → Public API). Press *Test connection*.
-3. **Shared To-Do list and Timeline:** the calendar address is filled in. Add your
-   calendar username and password *from Leon*.
+2. **Join your group:** Leon sends you an **invite code** and, separately, a
+   **passcode**. Paste both into the welcome screen and press *Join group*. Postiz,
+   the key and the shared To-Do list and Timeline are set up for you.
+3. (No invite? *Set up a group myself instead*, then fill in Advanced with the
+   details *from Leon*.)
 4. **This computer:** turn on *Open at login* and the keyboard shortcut
    (Cmd/Ctrl+Shift+Space) if you like.
 

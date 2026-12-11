@@ -125,7 +125,12 @@ export type PhoneSiteInfo = {
 export type Acceptance = { name: string; version: string; acceptedAt: string };
 export type PolicyStatus = { version: string; privacyUrl: string; termsUrl: string; accepted: boolean; last?: Acceptance | null };
 
+export type OverviewItem = { category: string; total: number; byPlatform: Record<string, number>; daily: Record<string, number> };
+
 export const api = {
+  createInvite: (groupId: string, calendarUser?: string, calendarPassword?: string) =>
+    invoke<{ code: string; passcode: string }>("create_invite", { groupId, calendarUser, calendarPassword }),
+  acceptInvite: (code: string, passcode: string) => invoke<Group>("accept_invite", { code, passcode }),
   policyStatus: () => invoke<PolicyStatus>("policy_status"),
   acceptPolicy: (name: string, version: string) => invoke<PolicyStatus>("accept_policy", { name, version }),
   phoneSiteSettings: () => invoke<PhoneSiteInfo>("phone_site_settings"),
@@ -143,9 +148,10 @@ export const api = {
   runShorts: (groupId: string, options: ShortsRunOptions) => invoke<ShortsReport>("run_shorts", { groupId, options }),
   deleteGroup: (groupId: string) => invoke<void>("delete_group", { groupId }),
   testConnection: (groupId: string) => invoke<boolean>("test_connection", { groupId }),
-  listAccounts: (groupId: string) => invoke<Cached<Account[]>>("list_accounts", { groupId }),
-  listPosts: (groupId: string, start: Date, end: Date) =>
-    invoke<Cached<Post[]>>("list_posts", { groupId, start: start.toISOString(), end: end.toISOString() }),
+  /** cachedOnly: the saved copy straight away, no call to Postiz (show it, then load fresh). */
+  listAccounts: (groupId: string, cachedOnly = false) => invoke<Cached<Account[]>>("list_accounts", { groupId, cachedOnly }),
+  listPosts: (groupId: string, start: Date, end: Date, cachedOnly = false) =>
+    invoke<Cached<Post[]>>("list_posts", { groupId, start: start.toISOString(), end: end.toISOString(), cachedOnly }),
   createPost: (groupId: string, post: NewPost) => invoke<unknown>("create_post", { groupId, post }),
   deletePost: (groupId: string, postId: string) => invoke<void>("delete_post", { groupId, postId }),
   exportPhoneSite: (outDir: string) =>
@@ -154,8 +160,9 @@ export const api = {
   retryPost: (groupId: string, postId: string, when?: Date) =>
     invoke<unknown>("retry_post", { groupId, postId, when: when?.toISOString() ?? null }),
   retriedPosts: (groupId: string) => invoke<string[]>("retried_posts", { groupId }),
-  accountAnalytics: (groupId: string, accountId: string, days: number) =>
-    invoke<Cached<AnalyticsSeries[] | null>>("account_analytics", { groupId, accountId, days }),
+  analyticsOverview: (groupId: string, days: number) => invoke<OverviewItem[]>("analytics_overview", { groupId, days }),
+  accountAnalytics: (groupId: string, accountId: string, days: number, cachedOnly = false) =>
+    invoke<Cached<AnalyticsSeries[] | null>>("account_analytics", { groupId, accountId, days, cachedOnly }),
   postAnalytics: (groupId: string, postId: string, days: number) =>
     invoke<AnalyticsSeries[] | null>("post_analytics", { groupId, postId, days }),
   showWindow: () => invoke<void>("show_window"),

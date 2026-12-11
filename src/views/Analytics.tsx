@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, Account, AnalyticsSeries, Group, platformName } from "../api";
+import { api, Account, AnalyticsSeries, Group, OverviewItem, platformName } from "../api";
 import PostsTable from "./PostsTable";
 
 const RANGES = [7, 30, 90];
@@ -38,33 +38,44 @@ export default function Analytics({ group }: { group: Group }) {
   const [offline, setOffline] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [tab, setTab] = useState<"accounts" | "posts">("accounts");
+  const [tab, setTab] = useState<"overview" | "accounts" | "posts">("overview");
 
   useEffect(() => {
+    const apply = (r: { data: Account[] }) => {
+      const list = r.data.filter((a) => !a.disabled);
+      if (!list.length) return;
+      setAccounts(list);
+      setAccountId((cur) => cur ?? list[0]?.id ?? null);
+    };
+    api.listAccounts(group.id, true).then(apply).catch(() => {});
     api
       .listAccounts(group.id)
-      .then((r) => {
-        const list = r.data.filter((a) => !a.disabled);
-        setAccounts(list);
-        setAccountId((cur) => cur ?? list[0]?.id ?? null);
-      })
+      .then(apply)
       .catch((e) => setError(String(e)));
   }, [group.id]);
 
   useEffect(() => {
     if (!accountId) return;
-    setLoading(true);
     setError(null);
+    let fresh = false;
+    // Saved numbers first (instant); the spinner only shows if there are none yet.
+    api
+      .accountAnalytics(group.id, accountId, days, true)
+      .then((r) => {
+        if (fresh) return;
+        const saved = Array.isArray(r.data) ? r.data : [];
+        setSeries(saved);
+        setLoading(saved.length === 0);
+      })
+      .catch(() => setLoading(true));
     api
       .accountAnalytics(group.id, accountId, days)
       .then((r) => {
+        fresh = true;
         setSeries(Array.isArray(r.data) ? r.data : []);
         setOffline(r.offline ? r.error ?? "Postiz is offline" : null);
       })
-      .catch((e) => {
-        setSeries([]);
-        setError(String(e));
-      })
+      .catch((e) => setError(String(e)))
       .finally(() => setLoading(false));
   }, [group.id, accountId, days]);
 
@@ -78,6 +89,9 @@ export default function Analytics({ group }: { group: Group }) {
           <p className="muted">{group.name}</p>
         </div>
         <div className="row">
+          <button className={tab === "overview" ? "primary" : ""} onClick={() => setTab("overview")}>
+            Overview
+          </button>
           <button className={tab === "accounts" ? "primary" : ""} onClick={() => setTab("accounts")}>
             Accounts
           </button>
@@ -93,6 +107,7 @@ export default function Analytics({ group }: { group: Group }) {
         </div>
       </header>
 
+      {tab === "overview" && <Overview group={group} days={days} />}
       {tab === "posts" && <PostsTable group={group} days={days} />}
       {tab === "accounts" && (
       <>
@@ -142,9 +157,86 @@ export default function Analytics({ group }: { group: Group }) {
       )}
 
       <p className="note">
-        Numbers come from Postiz and are as fresh as the platform allows (TikTok can lag 24 to 48 hours). Hook scores come in a
-        later step.
+        Numbers come from Postiz and are as fresh as the platform allows (TikTok can lag 24 to 48 hours). The Overview adds up
+        the saved history of every account in this group, refreshed every few hours.
       </p>
     </section>
+  );
+}
+
+/** Every account and platform in the group added together, from the saved history (instant). */
+function Overview({ group, days }: { group: Group; days: number }) {
+  const [items, setItems] = useState<OverviewItem[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const load = () =>
+    api
+      .analyticsOverview(group.id, days)
+      .then(setItems)
+      .catch((e) => setError(String(e)));
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [group.id, days]);
+
+  async function refresh() {
+    setRefreshing(true);
+    try {
+      await api.refreshAnalytics(group.id);
+      await load();
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
+  if (error) return <div className="banner error">{error}</div>;
+  if (!items) return null;
+  if (items.length === 0)
+    return (
+      <div className="empty">
+        <h2>No history yet</h2>
+        <p>The app saves every account's numbers every few hours. Pull them now to see the totals.</p>
+        <button className="primary" onClick={refresh} disabled={refreshing}>
+          {refreshing ? "Pulling numbers…" : "Pull numbers now"}
+        </button>
+      </div>
+    );
+  return (
+    <>
+      <div className="metrics">
+        {items.map((it) => {
+          const daily = Object.keys(it.daily)
+            .sort()
+            .map((d) => it.daily[d]);
+          return (
+            <div key={it.category} className="metric">
+              <div className="metric-label">{it.category}</div>
+              <div className="metric-value">{fmt(it.total)}</div>
+              <div className="metric-foot">
+                <span className="muted">{it.category === "Followers" ? "all accounts, latest" : `all platforms, ${days} days`}</span>
+              </div>
+              <Sparkline values={daily} />
+              <div className="platform-split">
+                {Object.entries(it.byPlatform)
+                  .sort((a, b) => b[1] - a[1])
+                  .map(([p, v]) => (
+                    <span key={p} className="muted">
+                      {platformName(p)} {fmt(v)}
+                    </span>
+                  ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <div className="row end">
+        <button onClick={refresh} disabled={refreshing}>
+          {refreshing ? "Pulling numbers…" : "Refresh now"}
+        </button>
+      </div>
+    </>
   );
 }
