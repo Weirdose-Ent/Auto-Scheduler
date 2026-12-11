@@ -90,24 +90,28 @@ export default function Analytics({ group }: { group: Group }) {
           <p className="muted">{group.name}</p>
         </div>
         <div className="row">
-          <button className={tab === "overview" ? "primary" : ""} onClick={() => setTab("overview")}>
-            Overview
-          </button>
-          <button className={tab === "graphs" ? "primary" : ""} onClick={() => setTab("graphs")}>
-            Graphs
-          </button>
-          <button className={tab === "accounts" ? "primary" : ""} onClick={() => setTab("accounts")}>
-            Accounts
-          </button>
-          <button className={tab === "posts" ? "primary" : ""} onClick={() => setTab("posts")}>
-            Posts
-          </button>
+          <div className="segmented" role="tablist">
+            {(
+              [
+                ["overview", "Overview"],
+                ["graphs", "Graphs"],
+                ["accounts", "Accounts"],
+                ["posts", "Posts"],
+              ] as const
+            ).map(([id, label]) => (
+              <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "on" : ""} onClick={() => setTab(id)}>
+                {label}
+              </button>
+            ))}
+          </div>
           <span className="divider" />
-          {RANGES.map((d) => (
-            <button key={d} className={d === days ? "primary" : ""} onClick={() => setDays(d)}>
-              {d} days
-            </button>
-          ))}
+          <div className="segmented">
+            {RANGES.map((d) => (
+              <button key={d} className={d === days ? "on" : ""} onClick={() => setDays(d)}>
+                {d} days
+              </button>
+            ))}
+          </div>
         </div>
       </header>
 

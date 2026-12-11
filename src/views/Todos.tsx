@@ -81,11 +81,13 @@ export default function Todos({
           </p>
         </div>
         <div className="row">
-          {(["open", "today", "done"] as Filter[]).map((f) => (
-            <button key={f} className={f === filter ? "primary" : ""} onClick={() => setFilter(f)}>
-              {f === "open" ? "Open" : f === "today" ? "Due today" : "Done"}
-            </button>
-          ))}
+          <div className="segmented" role="tablist">
+            {(["open", "today", "done"] as Filter[]).map((f) => (
+              <button key={f} role="tab" aria-selected={f === filter} className={f === filter ? "on" : ""} onClick={() => setFilter(f)}>
+                {f === "open" ? "Open" : f === "today" ? "Due today" : "Done"}
+              </button>
+            ))}
+          </div>
           <button className="primary" onClick={() => setEditing(blank())}>
             New To-Do
           </button>

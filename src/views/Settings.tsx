@@ -212,11 +212,13 @@ export default function Settings({
           <p className="muted">Your groups, your team and this computer.</p>
         </div>
         <div className="row">
-          {(["groups", "computer", "phone"] as const).map((a) => (
-            <button key={a} className={area === a ? "primary" : ""} onClick={() => setArea(a)}>
-              {a === "groups" ? "Groups" : a === "computer" ? "This computer" : "Phone site"}
-            </button>
-          ))}
+          <div className="segmented" role="tablist">
+            {(["groups", "computer", "phone"] as const).map((a) => (
+              <button key={a} role="tab" aria-selected={area === a} className={area === a ? "on" : ""} onClick={() => setArea(a)}>
+                {a === "groups" ? "Groups" : a === "computer" ? "This computer" : "Phone site"}
+              </button>
+            ))}
+          </div>
         </div>
       </header>
 
