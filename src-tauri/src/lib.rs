@@ -139,6 +139,7 @@ pub fn run() {
             metrics::refresh_analytics,
             metrics::post_metrics_table,
             metrics::account_history,
+            metrics::analytics_overview,
             metrics::export_posts_csv,
             reauth::reauth_status,
             reauth::mark_reconnected,

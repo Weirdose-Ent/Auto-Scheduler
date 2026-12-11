@@ -125,6 +125,8 @@ export type PhoneSiteInfo = {
 export type Acceptance = { name: string; version: string; acceptedAt: string };
 export type PolicyStatus = { version: string; privacyUrl: string; termsUrl: string; accepted: boolean; last?: Acceptance | null };
 
+export type OverviewItem = { category: string; total: number; byPlatform: Record<string, number>; daily: Record<string, number> };
+
 export const api = {
   policyStatus: () => invoke<PolicyStatus>("policy_status"),
   acceptPolicy: (name: string, version: string) => invoke<PolicyStatus>("accept_policy", { name, version }),
@@ -155,6 +157,7 @@ export const api = {
   retryPost: (groupId: string, postId: string, when?: Date) =>
     invoke<unknown>("retry_post", { groupId, postId, when: when?.toISOString() ?? null }),
   retriedPosts: (groupId: string) => invoke<string[]>("retried_posts", { groupId }),
+  analyticsOverview: (groupId: string, days: number) => invoke<OverviewItem[]>("analytics_overview", { groupId, days }),
   accountAnalytics: (groupId: string, accountId: string, days: number, cachedOnly = false) =>
     invoke<Cached<AnalyticsSeries[] | null>>("account_analytics", { groupId, accountId, days, cachedOnly }),
   postAnalytics: (groupId: string, postId: string, days: number) =>

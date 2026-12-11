@@ -207,3 +207,4 @@ button.small { padding: 3px 10px; font-size: 12px; }
 .schedule-view .week { flex: 1; min-height: 420px; }
 .schedule-view .day { min-height: 0; overflow-y: auto; }
 .schedule-view .day-empty { flex: 1; display: grid; place-items: center; font-size: 13px; color: var(--muted); opacity: 0.5; }
+.platform-split { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; margin-top: 6px; }
