@@ -285,3 +285,26 @@ details.advanced summary { cursor: pointer; color: var(--muted); font-size: 13px
 .segmented { display: inline-flex; background: var(--bg); border: 1px solid var(--line); border-radius: 999px; padding: 3px; gap: 2px; }
 .segmented button { border: none; background: none; border-radius: 999px; padding: 5px 14px; color: var(--muted); }
 .segmented button.on { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+/* "Schedule this" links between To-Dos / Timeline and the Schedule */
+.sched-tag { border: 1px dashed var(--accent); color: var(--accent); background: none; border-radius: 999px; padding: 2px 10px; font-size: 12px; }
+.sched-tag:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.sched-tag.on { border-style: solid; border-color: color-mix(in srgb, var(--ok) 40%, transparent); color: var(--ok); }
+.agenda-line { display: flex; align-items: center; gap: 8px; }
+.agenda-line .agenda-row { flex: 1; }
+.from-item { font-size: 12px; color: var(--muted); margin-left: 10px; margin-right: auto; }
+.week-band { display: grid; grid-template-columns: repeat(7, minmax(96px, 1fr)); gap: 4px 8px; margin-bottom: 8px; }
+.band-item { border: none; border-radius: 6px; padding: 4px 10px; font-size: 12px; font-weight: 600; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
+.band-item.kind-event { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
+.band-item.kind-date { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
+.band-item.scheduled { cursor: default; opacity: 0.75; }
+.todo-chip { display: flex; align-items: center; gap: 6px; width: 100%; border: 1px dashed var(--line); background: var(--bg); border-radius: 8px; padding: 5px 8px; font-size: 12px; text-align: left; }
+.todo-chip:hover:not(.done):not(.scheduled) { border-color: var(--accent); }
+.todo-chip .dot-ring { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--muted); flex: none; }
+.todo-chip.done .dot-ring, .todo-chip.scheduled .dot-ring { background: var(--ok); border-color: var(--ok); }
+.todo-chip.done .todo-chip-title { text-decoration: line-through; color: var(--muted); }
+.todo-chip-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.todo-chip .plus { color: var(--accent); font-weight: 600; display: none; flex: none; }
+.todo-chip:hover .plus { display: inline; }
+.todo-chip.done, .todo-chip.scheduled { cursor: default; }
+.from-todo { font-size: 11px; color: var(--muted); }

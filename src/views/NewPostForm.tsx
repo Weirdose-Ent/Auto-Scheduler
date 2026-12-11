@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { api, Account, Group, Media, PlatformOptions, platformName } from "../api";
+import { api, Account, Group, Media, PlatformOptions, platformName, PostDraft } from "../api";
 
 function toLocalInput(d: Date) {
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -12,18 +12,26 @@ export default function NewPostForm({
   onClose,
   onCreated,
   initialFile,
+  draft,
 }: {
   group: Group;
   onClose: () => void;
   onCreated: () => void;
   /** A finished short to attach straight away (from Make shorts). */
   initialFile?: string;
+  /** Filled in from a To-Do or Timeline item ("Schedule this"). */
+  draft?: PostDraft;
 }) {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
-  const [content, setContent] = useState("");
+  const [content, setContent] = useState(draft?.caption ?? "");
   const [title, setTitle] = useState("");
-  const [when, setWhen] = useState(() => toLocalInput(new Date(Date.now() + 60 * 60 * 1000)));
+  const [when, setWhen] = useState(() => {
+    const soon = new Date(Date.now() + 60 * 60 * 1000);
+    // The item's day at midday, unless that has already passed.
+    const noon = draft?.date ? new Date(`${draft.date}T12:00:00`) : null;
+    return toLocalInput(noon && noon > soon ? noon : soon);
+  });
   const [mode, setMode] = useState<"schedule" | "draft">("schedule");
   const [media, setMedia] = useState<Media[]>([]);
   const [opts, setOpts] = useState<PlatformOptions>({ youtubePrivacy: "public", tiktokPrivacy: "PUBLIC_TO_EVERYONE", tiktokAllowComments: true, instagramPostType: "post" });
@@ -95,7 +103,7 @@ export default function NewPostForm({
     setBusy("Saving…");
     setError(null);
     try {
-      await api.createPost(group.id, {
+      const created = await api.createPost(group.id, {
         integrationIds: selected,
         content,
         mode,
@@ -109,6 +117,9 @@ export default function NewPostForm({
           coverSeconds: isVideo ? opts.coverSeconds ?? null : null,
         },
       });
+      if (draft?.source && created?.[0]) {
+        await api.linkPost(group.id, draft.source.kind, draft.source.id, created[0].postId, new Date(when).toISOString()).catch(() => {});
+      }
       onCreated();
     } catch (e) {
       setError(String(e));
@@ -121,6 +132,11 @@ export default function NewPostForm({
     <div className="panel">
       <div className="panel-head">
         <h2>New post</h2>
+        {draft?.source && (
+          <span className="from-item">
+            From {draft.source.kind === "todo" ? "To-Do" : "Timeline"}: <strong>{draft.source.title}</strong>
+          </span>
+        )}
         <button className="link" onClick={onClose}>
           Close
         </button>

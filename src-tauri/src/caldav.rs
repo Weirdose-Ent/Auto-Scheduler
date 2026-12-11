@@ -155,6 +155,7 @@ pub fn todo_to_ics(t: &Todo) -> String {
     if let Some(p) = &t.timeline_id {
         add(format!("RELATED-TO:{}", esc(p)));
     }
+    link_lines(&mut add, &t.post_id, &t.post_at);
     add("END:VTODO".into());
     wrap(b)
 }
@@ -173,8 +174,20 @@ pub fn todo_from(c: &Component) -> Option<Todo> {
         notes: Some(notes).filter(|n| !n.is_empty()),
         steps,
         timeline_id: c.get("RELATED-TO").map(unesc),
+        post_id: c.get("X-AUTOSCHEDULER-POST").map(unesc),
+        post_at: c.get("X-AUTOSCHEDULER-POST-AT").map(unesc),
         updated_at: c.get("LAST-MODIFIED").or(c.get("DTSTAMP")).and_then(parse_stamp),
     })
+}
+
+/// The linked post, so every install knows a To-Do or Timeline item is already scheduled.
+fn link_lines(add: &mut impl FnMut(String), post_id: &Option<String>, post_at: &Option<String>) {
+    if let Some(p) = post_id {
+        add(format!("X-AUTOSCHEDULER-POST:{}", esc(p)));
+    }
+    if let Some(a) = post_at {
+        add(format!("X-AUTOSCHEDULER-POST-AT:{}", esc(a)));
+    }
 }
 
 pub fn item_to_ics(i: &TimelineItem) -> String {
@@ -196,6 +209,7 @@ pub fn item_to_ics(i: &TimelineItem) -> String {
     if let Some(n) = &i.notes {
         add(format!("DESCRIPTION:{}", esc(n)));
     }
+    link_lines(&mut add, &i.post_id, &i.post_at);
     add("TRANSP:TRANSPARENT".into());
     add("END:VEVENT".into());
     wrap(b)
@@ -221,6 +235,8 @@ pub fn item_from(c: &Component) -> Option<TimelineItem> {
         start: start.format("%Y-%m-%d").to_string(),
         end: end.map(|e| e.format("%Y-%m-%d").to_string()),
         notes: c.get("DESCRIPTION").map(unesc).filter(|n| !n.is_empty()),
+        post_id: c.get("X-AUTOSCHEDULER-POST").map(unesc),
+        post_at: c.get("X-AUTOSCHEDULER-POST-AT").map(unesc),
         updated_at: c.get("LAST-MODIFIED").or(c.get("DTSTAMP")).and_then(parse_stamp),
     })
 }
@@ -532,6 +548,8 @@ mod tests {
             notes: Some("Note".into()),
             steps: vec![TodoStep { title: "Upload".into(), done: true, action: Some("new-post".into()) }],
             timeline_id: Some("c1".into()),
+            post_id: Some("p1".into()),
+            post_at: Some("2026-12-24T12:00:00.000Z".into()),
             updated_at: Some("2026-12-10T12:00:00Z".parse::<DateTime<Utc>>().unwrap() + Duration::minutes(mins)),
         }
     }
@@ -550,6 +568,7 @@ mod tests {
         let i = TimelineItem {
             id: "c1".into(), title: "Winter drop".into(), kind: "campaign".into(),
             start: "2026-12-01".into(), end: Some("2026-12-14".into()), notes: Some("big one".into()),
+            post_id: None, post_at: None,
             updated_at: Some("2026-12-10T12:00:00Z".parse().unwrap()),
         };
         let ics = item_to_ics(&i);
