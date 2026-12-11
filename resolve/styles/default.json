@@ -1,0 +1,18 @@
+{
+  "name": "Default",
+  "group": null,
+  "mode": "textplus",
+  "words_per_caption": 2,
+  "case": "as-is",
+  "remove_punctuation": true,
+  "font": "Open Sans",
+  "font_style": "Bold",
+  "size": 0.09,
+  "color": [1.0, 1.0, 1.0],
+  "outline": {"enabled": true, "color": [0.0, 0.0, 0.0], "thickness": 0.05},
+  "shadow": {"enabled": false},
+  "center": [0.5, 0.3],
+  "chars_per_line": 18,
+  "lines": 1,
+  "min_frames": 2
+}

@@ -1,0 +1,42 @@
+{
+  "name": "Tiahana",
+  "group": "tiahana",
+  "mode": "textplus",
+  "words_per_caption": 1,
+  "case": "as-is",
+  "remove_punctuation": true,
+  "font": "ADELIA",
+  "font_style": "Regular",
+  "size": 0.1,
+  "color": [
+    1.0,
+    1.0,
+    1.0
+  ],
+  "outline": {
+    "enabled": true,
+    "color": [
+      0.1,
+      0.85,
+      0.25
+    ],
+    "thickness": 0.06
+  },
+  "shadow": {
+    "enabled": false
+  },
+  "center": [
+    0.5,
+    0.296
+  ],
+  "line_spacing": 1.0,
+  "character_spacing": 1.0,
+  "samples": 142,
+  "chars_per_line": 18,
+  "lines": 1,
+  "min_frames": 2,
+  "source": {
+    "project": "Tiahana Shorts",
+    "timeline": "CaptionWords"
+  }
+}
