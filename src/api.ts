@@ -9,7 +9,7 @@ export type Group = {
   calendarUser?: string | null;
   calendarPrefix?: string | null;
 };
-export type GroupWithKey = Group & { hasApiKey: boolean; hasCalendarPassword: boolean };
+export type GroupWithKey = Group & { hasApiKey: boolean; hasCalendarPassword: boolean; hasMetaToken: boolean };
 export type SyncStatus = { enabled: boolean; lastSync?: string | null; error?: string | null };
 
 export type Account = {
@@ -123,8 +123,8 @@ export const api = {
   acceptPolicy: (name: string, version: string) => invoke<PolicyStatus>("accept_policy", { name, version }),
   listGroups: () => invoke<Group[]>("list_groups"),
   getGroup: (groupId: string) => invoke<GroupWithKey>("get_group", { groupId }),
-  saveGroup: (group: Group, apiKey?: string, calendarPassword?: string) =>
-    invoke<Group>("save_group", { group, apiKey, calendarPassword }),
+  saveGroup: (group: Group, apiKey?: string, calendarPassword?: string, metaToken?: string) =>
+    invoke<Group>("save_group", { group, apiKey, calendarPassword, metaToken }),
   syncPlanner: (groupId: string) => invoke<SyncStatus>("sync_planner", { groupId }),
   shortsSettings: () => invoke<ShortsSettings>("shorts_settings"),
   saveShortsSettings: (settings: ShortsSettings) => invoke<ShortsSettings>("save_shorts_settings", { settings }),

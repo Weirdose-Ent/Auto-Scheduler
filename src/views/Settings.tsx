@@ -69,6 +69,8 @@ export default function Settings({
   const [hasKey, setHasKey] = useState(false);
   const [calPass, setCalPass] = useState("");
   const [hasCalPass, setHasCalPass] = useState(false);
+  const [metaToken, setMetaToken] = useState("");
+  const [hasMeta, setHasMeta] = useState(false);
   const [msg, setMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [phoneMsg, setPhoneMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
 
@@ -76,6 +78,7 @@ export default function Settings({
     if (!editing.id) {
       setHasKey(false);
       setHasCalPass(false);
+      setHasMeta(false);
       return;
     }
     api
@@ -83,6 +86,7 @@ export default function Settings({
       .then((g) => {
         setHasKey(g.hasApiKey);
         setHasCalPass(g.hasCalendarPassword);
+        setHasMeta(g.hasMetaToken);
       })
       .catch(() => setHasKey(false));
   }, [editing.id]);
@@ -91,6 +95,7 @@ export default function Settings({
     setEditing({ ...g, customerId: g.customerId ?? "", calendarUrl: g.calendarUrl || DEFAULT_CALENDAR, calendarUser: g.calendarUser ?? "" });
     setApiKey("");
     setCalPass("");
+    setMetaToken("");
     setMsg(null);
   }
 
@@ -99,10 +104,12 @@ export default function Settings({
     try {
       // The calendar address only counts once a login is filled in; otherwise the lists stay on this computer.
       const toSave = editing.calendarUser?.trim() ? editing : { ...editing, calendarUrl: "" };
-      const saved = await api.saveGroup(toSave, apiKey || undefined, calPass || undefined);
+      const saved = await api.saveGroup(toSave, apiKey || undefined, calPass || undefined, metaToken || undefined);
       setEditing({ ...saved, customerId: saved.customerId ?? "", calendarUrl: saved.calendarUrl || DEFAULT_CALENDAR, calendarUser: saved.calendarUser ?? "" });
       setApiKey("");
       setCalPass("");
+      setMetaToken("");
+      if (metaToken) setHasMeta(true);
       setMsg({ kind: "ok", text: "Saved." });
       onChanged();
     } catch (e) {
@@ -248,6 +255,22 @@ export default function Settings({
                 Reminders).
               </p>
             )}
+          </fieldset>
+          <fieldset className="platform">
+            <legend>Instagram skip rate (optional)</legend>
+            <p className="note">
+              Postiz doesn't report skip rate. Paste a Meta access token with instagram_manage_insights and pages_read_engagement
+              (a System User token from Business Settings doesn't expire) to add Skip rate and Hook score to Analytics.
+            </p>
+            <label className="field">
+              <span>Meta access token {hasMeta && <em className="muted">(saved in Keychain)</em>}</span>
+              <input
+                type="password"
+                value={metaToken}
+                onChange={(e) => setMetaToken(e.target.value)}
+                placeholder={hasMeta ? "Leave blank to keep it" : ""}
+              />
+            </label>
           </fieldset>
           {msg && <div className={`banner ${msg.kind === "ok" ? "ok" : "error"}`}>{msg.text}</div>}
           <div className="row end">

@@ -173,6 +173,19 @@ pub fn get_calendar_password(group_id: &str) -> Result<String, String> {
         .map_err(|_| "No calendar password saved for this group yet. Add it in Settings.".to_string())
 }
 
+fn meta_entry(group_id: &str) -> Result<keyring::Entry, String> {
+    keyring::Entry::new(KEYCHAIN_SERVICE, &format!("meta:{group_id}")).map_err(|e| e.to_string())
+}
+
+/// Meta (Instagram) access token for skip-rate numbers. Optional.
+pub fn set_meta_token(group_id: &str, token: &str) -> Result<(), String> {
+    meta_entry(group_id)?.set_password(token.trim()).map_err(|e| e.to_string())
+}
+
+pub fn get_meta_token(group_id: &str) -> Option<String> {
+    meta_entry(group_id).ok()?.get_password().ok()
+}
+
 pub fn delete_api_key(group_id: &str) -> Result<(), String> {
     entry(group_id)?.delete_credential().map_err(|e| e.to_string())
 }
