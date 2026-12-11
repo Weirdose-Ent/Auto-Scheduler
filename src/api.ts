@@ -115,7 +115,12 @@ export type ReauthItem = {
 
 export type Cached<T> = { data: T; offline: boolean; error?: string | null };
 
+export type Acceptance = { name: string; version: string; acceptedAt: string };
+export type PolicyStatus = { version: string; privacyUrl: string; termsUrl: string; accepted: boolean; last?: Acceptance | null };
+
 export const api = {
+  policyStatus: () => invoke<PolicyStatus>("policy_status"),
+  acceptPolicy: (name: string, version: string) => invoke<PolicyStatus>("accept_policy", { name, version }),
   listGroups: () => invoke<Group[]>("list_groups"),
   getGroup: (groupId: string) => invoke<GroupWithKey>("get_group", { groupId }),
   saveGroup: (group: Group, apiKey?: string, calendarPassword?: string) =>
