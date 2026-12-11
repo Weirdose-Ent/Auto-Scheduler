@@ -31,6 +31,8 @@ export default function Shorts({ group, onCompose }: { group: Group; onCompose: 
   const [log, setLog] = useState<string[]>([]);
   const [report, setReport] = useState<ShortsReport | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [asDrafts, setAsDrafts] = useState(localStorage.getItem("shortsAsDrafts") !== "0");
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
   const logRef = useRef<HTMLPreElement>(null);
 
   const recheck = () => api.checkShorts(group.id).then(setCheck).catch((e) => setError(String(e)));
@@ -62,13 +64,42 @@ export default function Shorts({ group, onCompose }: { group: Group; onCompose: 
     setClips((c) => [...new Set([...c, ...list])]);
   }
 
+  /** Uploads one finished short and saves it in Postiz as a draft for every account in the group. */
+  async function addDraft(output: string, name: string) {
+    setDrafts((d) => ({ ...d, [output]: "Adding draft…" }));
+    try {
+      const accounts = (await api.listAccounts(group.id)).data.filter((a) => !a.disabled);
+      if (accounts.length === 0) throw new Error("No connected accounts in this group");
+      const media = await api.uploadMedia(group.id, output);
+      const when = new Date();
+      when.setDate(when.getDate() + 1);
+      when.setHours(12, 0, 0, 0);
+      await api.createPost(group.id, {
+        integrationIds: accounts.map((a) => a.id),
+        content: name,
+        title: name,
+        mode: "draft",
+        date: when.toISOString(),
+        media: [media],
+      });
+      setDrafts((d) => ({ ...d, [output]: "Draft added to the schedule" }));
+    } catch (e) {
+      setDrafts((d) => ({ ...d, [output]: `Draft failed: ${e}` }));
+    }
+  }
+
   async function run() {
     setRunning(true);
     setError(null);
     setReport(null);
     setLog([]);
     try {
-      setReport(await api.runShorts(group.id, { clips, language, noCaptions, noReframe, noRender, layout }));
+      const r = await api.runShorts(group.id, { clips, language, noCaptions, noReframe, noRender, layout });
+      setReport(r);
+      setDrafts({});
+      if (asDrafts && !noRender) {
+        for (const c of r.clips) if (c.output) await addDraft(c.output, c.name ?? base(c.source).replace(/\.[^.]+$/, ""));
+      }
     } catch (e) {
       setError(String(e));
     } finally {
@@ -161,6 +192,18 @@ export default function Shorts({ group, onCompose }: { group: Group; onCompose: 
             <input type="checkbox" checked={noRender} onChange={(e) => setNoRender(e.target.checked)} disabled={running} /> Stop before
             rendering (check in Resolve first)
           </label>
+          <label className="inline">
+            <input
+              type="checkbox"
+              checked={asDrafts}
+              onChange={(e) => {
+                setAsDrafts(e.target.checked);
+                localStorage.setItem("shortsAsDrafts", e.target.checked ? "1" : "0");
+              }}
+              disabled={running || noRender}
+            />{" "}
+            Add finished shorts to the schedule as drafts
+          </label>
         </div>
         <div className="options">
           <button className="primary" onClick={run} disabled={!ready || running || clips.length === 0}>
@@ -201,6 +244,16 @@ export default function Shorts({ group, onCompose }: { group: Group; onCompose: 
                     <button className="primary small" onClick={() => onCompose(c.output!)}>
                       Make post
                     </button>
+                    {drafts[c.output] ? (
+                      <span className={drafts[c.output].startsWith("Draft failed") ? "error-text" : "muted"}> · {drafts[c.output]}</span>
+                    ) : (
+                      <>
+                        {" "}
+                        <button className="small" onClick={() => addDraft(c.output!, c.name ?? base(c.source))}>
+                          Add as draft
+                        </button>
+                      </>
+                    )}
                   </>
                 )}
               </li>
