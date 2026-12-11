@@ -125,7 +125,13 @@ export type PhoneSiteInfo = {
 export type Acceptance = { name: string; version: string; acceptedAt: string };
 export type PolicyStatus = { version: string; privacyUrl: string; termsUrl: string; accepted: boolean; last?: Acceptance | null; history: Acceptance[] };
 
-export type OverviewItem = { category: string; total: number; byPlatform: Record<string, number>; daily: Record<string, number> };
+export type OverviewItem = {
+  category: string;
+  total: number;
+  byPlatform: Record<string, number>;
+  daily: Record<string, number>;
+  dailyByPlatform: Record<string, Record<string, number>>;
+};
 
 export const api = {
   createInvite: (groupId: string, calendarUser?: string, calendarPassword?: string) =>
