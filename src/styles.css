@@ -16,8 +16,22 @@
   background: var(--bg);
 }
 
+/* Theme: Settings > This computer. data-theme="light"|"dark", or none to match the computer. */
+:root { color-scheme: light; }
+:root[data-theme="dark"] {
+  --bg: #161618;
+  --surface: #202023;
+  --text: #ececef;
+  --muted: #9a9aa2;
+  --line: #313136;
+  --accent: #8b74ff;
+  --ok: #46c07a;
+  --warn: #e0a640;
+  --error: #ff6b63;
+  color-scheme: dark;
+}
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme]) {
     --bg: #161618;
     --surface: #202023;
     --text: #ececef;
@@ -27,6 +41,7 @@
     --ok: #46c07a;
     --warn: #e0a640;
     --error: #ff6b63;
+    color-scheme: dark;
   }
 }
 
@@ -265,3 +280,8 @@ details.advanced summary { cursor: pointer; color: var(--muted); font-size: 13px
 .panel.join { max-width: 560px; }
 .passcode { font-family: ui-monospace, monospace; font-size: 16px; letter-spacing: 0.08em; padding: 4px 8px; border: 1px dashed var(--line); border-radius: 6px; }
 .brand-picker option { font-size: 14px; font-weight: 400; background: var(--surface); color: var(--text); }
+
+.appearance { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+.segmented { display: inline-flex; background: var(--bg); border: 1px solid var(--line); border-radius: 999px; padding: 3px; gap: 2px; }
+.segmented button { border: none; background: none; border-radius: 999px; padding: 5px 14px; color: var(--muted); }
+.segmented button.on { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }

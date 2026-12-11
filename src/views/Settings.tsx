@@ -3,11 +3,13 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { api, Group, PhoneSiteInfo } from "../api";
 import { applyShortcut, SHORTCUT_LABEL, shortcutWanted } from "../lib/shortcut";
+import { applyTheme, ThemeChoice, themeChoice } from "../lib/theme";
 
 function ThisComputer() {
   const [autostart, setAutostart] = useState(false);
   const [shortcut, setShortcut] = useState(shortcutWanted());
   const [msg, setMsg] = useState<string | null>(null);
+  const [theme, setTheme] = useState<ThemeChoice>(themeChoice());
 
   useEffect(() => {
     isEnabled().then(setAutostart).catch(() => setAutostart(false));
@@ -16,6 +18,31 @@ function ThisComputer() {
   return (
     <div className="panel">
       <h2>This computer</h2>
+      <div className="appearance">
+        <span>Appearance</span>
+        <div className="segmented" role="radiogroup" aria-label="Appearance">
+          {(
+            [
+              ["light", "Light"],
+              ["dark", "Dark"],
+              ["system", "Match computer"],
+            ] as const
+          ).map(([v, label]) => (
+            <button
+              key={v}
+              role="radio"
+              aria-checked={theme === v}
+              className={theme === v ? "on" : ""}
+              onClick={() => {
+                setTheme(v);
+                applyTheme(v);
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
       <label className="check">
         <input
           type="checkbox"
