@@ -357,7 +357,16 @@ impl CalDav {
                 r#"<?xml version="1.0" encoding="utf-8"?><C:mkcalendar xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav" xmlns:I="http://apple.com/ns/ical/"><D:set><D:prop><D:displayname>{}</D:displayname><C:supported-calendar-component-set><C:comp name="{component}"/></C:supported-calendar-component-set></D:prop></D:set></C:mkcalendar>"#,
                 name.replace('&', "&amp;").replace('<', "&lt;")
             );
-            let (s, t) = Self::check(self.req("MKCALENDAR", url).header("Content-Type", "application/xml").body(mk).send().await).await?;
+            let (mut s, mut t) = Self::check(self.req("MKCALENDAR", url).header("Content-Type", "application/xml").body(mk.clone()).send().await).await?;
+            if s == 409 {
+                // 409 means the folder it lives in (e.g. /team/) doesn't exist yet: make it, then try again.
+                let parent = parent_url(url);
+                let (ps, pt) = Self::check(self.req("MKCOL", &parent).send().await).await?;
+                if !(200..300).contains(&ps) && ps != 405 {
+                    return Err(format!("Couldn't create the shared calendar folder ({ps}): {}", pt.chars().take(200).collect::<String>()));
+                }
+                (s, t) = Self::check(self.req("MKCALENDAR", url).header("Content-Type", "application/xml").body(mk).send().await).await?;
+            }
             if !(200..300).contains(&s) {
                 return Err(format!("Couldn't create the calendar ({s}): {}", t.chars().take(200).collect::<String>()));
             }
@@ -377,6 +386,15 @@ impl CalDav {
     pub async fn delete(&self, url: &str) -> Result<(), String> {
         let (s, _) = Self::check(self.req("DELETE", url).send().await).await?;
         if (200..300).contains(&s) || s == 404 { Ok(()) } else { Err(format!("Couldn't delete from the calendar ({s})")) }
+    }
+}
+
+/// The collection one level up, with a trailing slash.
+fn parent_url(url: &str) -> String {
+    let t = url.trim_end_matches('/');
+    match t.rfind('/') {
+        Some(i) => format!("{}/", &t[..i]),
+        None => url.to_string(),
     }
 }
 
@@ -589,6 +607,8 @@ END:VCALENDAR&#13;
         let list = server.mock("REPORT", "/team/w-todo/").with_status(207).with_body(r#"<multistatus xmlns="DAV:"></multistatus>"#).create_async().await;
         let put = server.mock("PUT", "/team/w-todo/t1.ics").match_header("authorization", mockito::Matcher::Regex("^Basic ".into())).with_status(201).create_async().await;
         let mk = server.mock("REPORT", "/team/w-timeline/").with_status(404).create_async().await;
+        let mkcal_missing = server.mock("MKCALENDAR", "/team/w-timeline/").with_status(409).expect(1).create_async().await;
+        let mkcol = server.mock("MKCOL", "/team/").with_status(201).create_async().await;
         let mkcal = server.mock("MKCALENDAR", "/team/w-timeline/").with_status(201).create_async().await;
         let tmp = tempfile::tempdir().unwrap();
         let store = GroupStore::new(tmp.path().to_path_buf());
@@ -599,10 +619,13 @@ END:VCALENDAR&#13;
         store.write_cache(&g.id, "todos.json", &vec![todo("t1", 0)]).unwrap();
         let dav = CalDav::new("leon", "pw");
         sync_one(&dav, &store, &g, "todo", "VTODO", "todos.json", todo_to_ics, todo_from).await.unwrap();
+        // First MKCALENDAR fails with 409 because /team/ is missing; the parent is made and the retry works.
         sync_one(&dav, &store, &g, "timeline", "VEVENT", "timeline.json", item_to_ics, item_from).await.unwrap();
         list.assert_async().await;
         put.assert_async().await;
         mk.assert_async().await;
+        mkcal_missing.assert_async().await;
+        mkcol.assert_async().await;
         mkcal.assert_async().await;
         let st: SyncState = store.read_cache(&g.id, "sync-todo.json").unwrap();
         assert!(st.hrefs.contains_key("t1"));
