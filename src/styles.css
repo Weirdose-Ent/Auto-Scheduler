@@ -61,8 +61,53 @@ input, select, textarea {
 
 .shell { display: grid; grid-template-columns: 210px 1fr; height: 100vh; }
 .sidebar { border-right: 1px solid var(--line); padding: 18px 12px; display: flex; flex-direction: column; gap: 18px; }
-.brand { font-weight: 700; font-size: 15px; padding: 0 6px; }
-.group-picker { display: grid; gap: 4px; padding: 0 6px; font-size: 12px; color: var(--muted); }
+.brand-picker { position: relative; display: block; }
+.brand-picker select {
+  appearance: none; -webkit-appearance: none;
+  border: none; background: transparent; width: 100%;
+  font-weight: 700; font-size: 17px; color: var(--text);
+  padding: 6px 28px 6px 6px; border-radius: 8px; cursor: pointer;
+  text-overflow: ellipsis;
+}
+.brand-picker select:hover:not(:disabled), .brand-picker select:focus-visible { background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
+.brand-picker::after {
+  content: "›"; position: absolute; right: 10px; top: 50%; pointer-events: none;
+  transform: translateY(-55%) rotate(90deg); color: var(--muted); font-size: 16px;
+}
+.brand-picker select:disabled { cursor: default; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Profile button pinned to the bottom of the sidebar; its menu opens upwards. */
+.profile { margin-top: auto; position: relative; }
+.profile-button {
+  width: 100%; display: flex; align-items: center; gap: 10px;
+  border: none; background: none; padding: 7px 8px; border-radius: 8px; text-align: left;
+}
+.profile-button:hover, .profile-button.open { background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
+.avatar {
+  width: 28px; height: 28px; border-radius: 50%; flex: none;
+  display: grid; place-items: center; font-size: 12px; font-weight: 700;
+  background: var(--accent); color: var(--accent-text);
+}
+.profile-name { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chev { display: inline-block; color: var(--muted); transition: transform 0.15s ease; }
+.chev-up { transform: rotate(-90deg); }
+.chev-down { transform: rotate(90deg); }
+.profile-menu {
+  position: absolute; bottom: calc(100% + 6px); left: 0; right: 0; z-index: 20;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); padding: 6px; display: grid; gap: 2px;
+  max-height: 70vh; overflow-y: auto;
+}
+.menu-item { display: flex; justify-content: space-between; align-items: center; border: none; background: none; text-align: left; padding: 7px 10px; border-radius: 6px; }
+.menu-item:hover, .menu-item.active { background: var(--bg); }
+.policy-history { display: grid; gap: 8px; padding: 6px 10px 8px; border-top: 1px solid var(--line); margin-top: 2px; }
+.policy-row { display: grid; gap: 2px; }
+.policy-row div { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.policy-row small { color: var(--muted); font-size: 11px; }
+.policy-history .badge { font-size: 10px; padding: 1px 6px; border-radius: 999px; background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok); }
+.policy-history .badge.old { background: color-mix(in srgb, var(--muted) 15%, transparent); color: var(--muted); }
+.policy-links { display: flex; gap: 12px; font-size: 12px; }
 nav, .group-list { display: grid; gap: 2px; }
 .nav { text-align: left; border: none; background: none; display: flex; justify-content: space-between; align-items: center; }
 .nav.active { background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
@@ -79,7 +124,7 @@ nav, .group-list { display: grid; gap: 2px; }
 .banner.error { color: var(--error); border-color: currentColor; }
 .banner.ok { color: var(--ok); border-color: currentColor; }
 
-.week { display: grid; grid-template-columns: repeat(7, minmax(130px, 1fr)); gap: 8px; }
+.week { display: grid; grid-template-columns: repeat(7, minmax(96px, 1fr)); gap: 8px; }
 .day { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px; min-height: 260px; display: flex; flex-direction: column; gap: 6px; }
 .day.today { border-color: var(--accent); }
 .day-head { font-weight: 600; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
@@ -207,7 +252,7 @@ button.small { padding: 3px 10px; font-size: 12px; }
 .schedule-view { display: flex; flex-direction: column; min-height: calc(100vh - 44px); }
 .schedule-view .week { flex: 1; min-height: 420px; }
 .schedule-view .day { min-height: 0; overflow-y: auto; }
-.schedule-view .day-empty { flex: 1; display: grid; place-items: center; font-size: 13px; color: var(--muted); opacity: 0.5; }
+.schedule-view .day-empty { flex: 1; display: grid; place-items: center; text-align: center; font-size: 13px; color: var(--muted); opacity: 0.5; }
 .platform-split { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; margin-top: 6px; }
 
 /* Settings: plain status lines, technical fields tucked under Advanced. */
@@ -219,3 +264,4 @@ details.advanced { margin-top: 12px; border-top: 1px solid var(--line); padding-
 details.advanced summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-bottom: 8px; }
 .panel.join { max-width: 560px; }
 .passcode { font-family: ui-monospace, monospace; font-size: 16px; letter-spacing: 0.08em; padding: 4px 8px; border: 1px dashed var(--line); border-radius: 6px; }
+.brand-picker option { font-size: 14px; font-weight: 400; background: var(--surface); color: var(--text); }

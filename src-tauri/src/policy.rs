@@ -29,6 +29,8 @@ pub struct PolicyStatus {
     /// True when the latest acceptance on this computer matches the current version.
     pub accepted: bool,
     pub last: Option<Acceptance>,
+    /// Every acceptance on this computer, newest first (shown in the profile menu).
+    pub history: Vec<Acceptance>,
 }
 
 /// Every acceptance ever made on this computer, oldest first.
@@ -47,6 +49,7 @@ pub fn status_from(history: &[Acceptance]) -> PolicyStatus {
         terms_url: TERMS_URL.into(),
         accepted: last.as_ref().is_some_and(|a| a.version == POLICY_VERSION),
         last,
+        history: history.iter().rev().cloned().collect(),
     }
 }
 
@@ -92,6 +95,13 @@ mod tests {
     #[test]
     fn current_version_accepted() {
         assert!(status_from(&[acc(POLICY_VERSION)]).accepted);
+    }
+
+    #[test]
+    fn history_is_newest_first() {
+        let s = status_from(&[acc("2020-01-01"), acc(POLICY_VERSION)]);
+        assert_eq!(s.history.len(), 2);
+        assert_eq!(s.history[0].version, POLICY_VERSION);
     }
 
     #[test]
