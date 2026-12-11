@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
+import { play } from "../lib/sounds";
 import { api, Account, Group, Media, PlatformOptions, platformName } from "../api";
 
 function toLocalInput(d: Date) {
@@ -75,6 +76,7 @@ export default function NewPostForm({
     setError(null);
     try {
       setMedia([await api.uploadMedia(group.id, path)]);
+      play("drop");
     } catch (e) {
       setError(String(e));
     } finally {
@@ -109,8 +111,10 @@ export default function NewPostForm({
           coverSeconds: isVideo ? opts.coverSeconds ?? null : null,
         },
       });
+      play("confirm");
       onCreated();
     } catch (e) {
+      play("error");
       setError(String(e));
     } finally {
       setBusy(null);
