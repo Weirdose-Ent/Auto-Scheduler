@@ -4,6 +4,7 @@ import { applyShortcut, shortcutWanted } from "./lib/shortcut";
 import { api, Group } from "./api";
 import Analytics from "./views/Analytics";
 import PolicyGate from "./views/PolicyGate";
+import ProfileMenu from "./views/ProfileMenu";
 import ReauthBanner from "./views/ReauthBanner";
 import Schedule from "./views/Schedule";
 import Shorts, { warmShortsCheck } from "./views/Shorts";
@@ -19,7 +20,6 @@ const NAV: { id: View; label: string; soon?: boolean }[] = [
   { id: "todo", label: "To-Do" },
   { id: "timeline", label: "Timeline" },
   { id: "analytics", label: "Analytics" },
-  { id: "settings", label: "Settings" },
 ];
 
 const ACTIVE_KEY = "activeGroupId";
@@ -84,11 +84,11 @@ export default function App() {
   return (
     <div className="shell">
       <aside className="sidebar">
-        <div className="brand">Auto Scheduler</div>
-        <label className="group-picker">
-          <span>Group</span>
+        {/* The group's name is the header; clicking it switches group. */}
+        <label className="brand-picker" title="Switch group">
+          <span className="sr-only">Group</span>
           <select value={activeId ?? ""} onChange={(e) => setActiveId(e.target.value)} disabled={!groups.length}>
-            {groups.length === 0 && <option value="">No groups yet</option>}
+            {groups.length === 0 && <option value="">Auto Scheduler</option>}
             {groups.map((g) => (
               <option key={g.id} value={g.id}>
                 {g.name}
@@ -110,6 +110,7 @@ export default function App() {
             </button>
           ))}
         </nav>
+        <ProfileMenu settingsOpen={view === "settings"} onSettings={() => setView("settings")} />
       </aside>
       <main className="content">
         {active && <ReauthBanner key={active.id} group={active} />}
