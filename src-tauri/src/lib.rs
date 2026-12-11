@@ -3,6 +3,7 @@ mod commands;
 mod groups;
 mod metrics;
 mod planner;
+mod policy;
 mod postiz;
 mod snapshot;
 mod reauth;
@@ -140,6 +141,8 @@ pub fn run() {
             shorts::save_shorts_settings,
             shorts::check_shorts,
             shorts::run_shorts,
+            policy::policy_status,
+            policy::accept_policy,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

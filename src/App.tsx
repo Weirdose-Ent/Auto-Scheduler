@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { applyShortcut, shortcutWanted } from "./lib/shortcut";
 import { api, Group } from "./api";
 import Analytics from "./views/Analytics";
+import PolicyGate from "./views/PolicyGate";
 import ReauthBanner from "./views/ReauthBanner";
 import Schedule from "./views/Schedule";
 import Shorts from "./views/Shorts";
@@ -29,6 +30,11 @@ export default function App() {
   const [view, setView] = useState<View>("schedule");
   const [composeNonce, setComposeNonce] = useState(0);
   const [composeFile, setComposeFile] = useState<string | undefined>();
+  const [policyOk, setPolicyOk] = useState(false);
+
+  useEffect(() => {
+    api.policyStatus().then((s) => setPolicyOk(s.accepted)).catch(() => setPolicyOk(false));
+  }, []);
 
   /** Opens a screen from a To-Do step, the tray menu or another view. */
   const navigate = useCallback((to: string) => {
@@ -65,6 +71,8 @@ export default function App() {
   }, [activeId]);
 
   const active = groups.find((g) => g.id === activeId) ?? null;
+
+  if (!policyOk) return <PolicyGate onAccepted={() => setPolicyOk(true)} />;
 
   return (
     <div className="shell">
