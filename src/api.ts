@@ -46,6 +46,8 @@ export type PlatformOptions = {
   tiktokAllowStitch?: boolean;
   instagramPostType?: "post" | "story";
   instagramCollaborators?: string[];
+  instagramTrial?: boolean;
+  instagramGraduation?: "SS_PERFORMANCE" | "MANUAL";
   coverSeconds?: number | null;
 };
 

@@ -463,3 +463,21 @@ nav { gap: 4px; }
 .segmented button:hover:not(:disabled) { box-shadow: none; color: var(--text); }
 .segmented button.on:hover { box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
 .post-top { flex-wrap: wrap; row-gap: 4px; }
+
+/* Settings → Shorts and the tidier Make shorts screen */
+.dot.warn { background: var(--warn); opacity: 1; }
+.setup-list { display: grid; gap: 12px; margin: 6px 0 14px; }
+.setup-row { display: flex; gap: 12px; align-items: flex-start; }
+.setup-row .dot { margin-top: 6px; }
+.setup-row small { display: block; margin-top: 2px; }
+.panel h3 { font-size: 13px; font-weight: 600; color: var(--muted); margin: 18px 0 8px; }
+.kv.small { font-size: 12px; word-break: break-all; }
+.banner.row-between { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+details.team-only { max-width: 680px; box-sizing: border-box; margin-top: 18px; padding: 0 20px; }
+details.team-only[open] { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 12px 18px 16px; border-top: none; }
+.phone-site { display: grid; gap: 12px; margin-top: 4px; }
+.phone-site .field { flex: 1; margin: 0; }
+.phone-site .note { margin: 0; }
+.trial { margin-top: 6px; }
+.trial .note { margin: 2px 0 8px 26px; }
+.trial .segmented { margin-left: 26px; }

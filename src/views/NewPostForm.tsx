@@ -117,6 +117,7 @@ export default function NewPostForm({
           youtubeTags: splitList(tagsText),
           instagramCollaborators: splitList(collabText),
           coverSeconds: isVideo ? opts.coverSeconds ?? null : null,
+          instagramTrial: isVideo && opts.instagramPostType !== "story" && !!opts.instagramTrial,
         },
       });
       if (draft?.source && created?.[0]) {
@@ -282,6 +283,36 @@ export default function NewPostForm({
               <input value={collabText} onChange={(e) => setCollabText(e.target.value)} placeholder="@someone" />
             </label>
           </div>
+          {isVideo && opts.instagramPostType !== "story" && (
+            <div className="trial">
+              <label className="check">
+                <input type="checkbox" checked={!!opts.instagramTrial} onChange={(e) => set({ instagramTrial: e.target.checked })} />
+                Post as a trial reel
+              </label>
+              <p className="note">Shown to people who don't follow you first, so you can test it without it landing on your followers' feeds.</p>
+              {opts.instagramTrial && (
+                <div className="segmented" role="radiogroup" aria-label="After the trial">
+                  {(
+                    [
+                      ["SS_PERFORMANCE", "Share with followers if it does well"],
+                      ["MANUAL", "I'll decide in Instagram"],
+                    ] as const
+                  ).map(([v, label]) => (
+                    <button
+                      key={v}
+                      type="button"
+                      role="radio"
+                      aria-checked={(opts.instagramGraduation ?? "SS_PERFORMANCE") === v}
+                      className={(opts.instagramGraduation ?? "SS_PERFORMANCE") === v ? "on" : ""}
+                      onClick={() => set({ instagramGraduation: v })}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </fieldset>
       )}
       {error && <div className="banner error">{error}</div>}
