@@ -128,6 +128,9 @@ export type PolicyStatus = { version: string; privacyUrl: string; termsUrl: stri
 export type OverviewItem = { category: string; total: number; byPlatform: Record<string, number>; daily: Record<string, number> };
 
 export const api = {
+  createInvite: (groupId: string, calendarUser?: string, calendarPassword?: string) =>
+    invoke<{ code: string; passcode: string }>("create_invite", { groupId, calendarUser, calendarPassword }),
+  acceptInvite: (code: string, passcode: string) => invoke<Group>("accept_invite", { code, passcode }),
   policyStatus: () => invoke<PolicyStatus>("policy_status"),
   acceptPolicy: (name: string, version: string) => invoke<PolicyStatus>("accept_policy", { name, version }),
   phoneSiteSettings: () => invoke<PhoneSiteInfo>("phone_site_settings"),
