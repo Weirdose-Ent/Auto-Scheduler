@@ -159,7 +159,7 @@ export default function Settings({
       {groups.length === 0 && (
         <div className="welcome">
           <h2>Welcome to Auto Scheduler</h2>
-          <p>Three quick steps, about five minutes:</p>
+          <p>Four quick steps, about five minutes:</p>
           <ol>
             <li>
               <strong>Add your first group</strong> below: give it a name, keep the Postiz address, and paste the API key
@@ -172,6 +172,11 @@ export default function Settings({
             <li>
               <strong>This computer:</strong> turn on "Open at login" and the keyboard shortcut if you want the app one keypress
               away.
+            </li>
+            <li>
+              <strong>Making shorts (optional):</strong> needs DaVinci Resolve Studio with scripting set to "Local"
+              (Preferences → System → General) and Python 3. Open <em>Make shorts</em> to check both, and pick where finished
+              shorts are saved.
             </li>
           </ol>
           <p className="note">Keys and passwords are kept in this computer's Keychain / Credential Manager, never in a file.</p>

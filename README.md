@@ -6,6 +6,7 @@ TikTok, Facebook and YouTube through our self-hosted Postiz
 Runs on macOS (Apple Silicon and Intel) and Windows.
 
 Full requirements and the phase plan live in the Obsidian vault (`Auto Scheduler/`).
+Teammates: see **[docs/INSTALL.md](docs/INSTALL.md)** to install and set up.
 
 ## What works now (step 2)
 

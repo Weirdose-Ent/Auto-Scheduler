@@ -189,7 +189,7 @@ export const STEP_ACTIONS: { id: string; label: string }[] = [
 export const KIND_LABEL: Record<TimelineKind, string> = { event: "Event", campaign: "Campaign", date: "Important date" };
 
 export type ShortsSettings = { scriptDir?: string | null; outDir?: string | null };
-export type ShortsCheck = { scriptFound: boolean; style?: string | null; python?: string | null; problem?: string | null };
+export type ShortsCheck = { scriptFound: boolean; scriptDir?: string | null; resolve?: string | null; style?: string | null; python?: string | null; problem?: string | null };
 export type ShortsRunOptions = { clips: string[]; noCaptions?: boolean; noReframe?: boolean; noRender?: boolean; language?: string; layout?: "auto" | "follow" | "wide" };
 export type ShortClip = { source: string; name?: string | null; status: string; output?: string | null; srt?: string | null; error?: string | null; reframe?: string | null };
 export type ShortsReport = { outDir: string; exitCode?: number | null; clips: ShortClip[] };

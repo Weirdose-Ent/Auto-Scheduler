@@ -125,7 +125,8 @@ export default function Shorts({ group, onCompose }: { group: Group; onCompose: 
         <div className="kv">
           <span>Shorts script folder</span>
           <span>
-            {settings.scriptDir ?? <em className="muted">not chosen</em>} <button onClick={() => pickFolder("scriptDir")}>Choose…</button>
+            {settings.scriptDir ?? (check?.scriptDir ? <em className="muted">built into the app</em> : <em className="muted">not chosen</em>)}{" "}
+            <button onClick={() => pickFolder("scriptDir")}>Choose…</button>
           </span>
           <span>Save shorts in</span>
           <span>
@@ -133,12 +134,14 @@ export default function Shorts({ group, onCompose }: { group: Group; onCompose: 
           </span>
           <span>Caption style</span>
           <span>{check?.style ? base(check.style) : <em className="muted">none found yet</em>}</span>
+          <span>DaVinci Resolve</span>
+          <span>{check?.resolve ?? <em className="muted">not in the usual place (it can still work if it's installed elsewhere)</em>}</span>
           <span>Python</span>
           <span>{check?.python ?? <em className="muted">not found</em>}</span>
         </div>
         {check?.problem && <div className="banner warn">{check.problem}</div>}
         <p className="note">
-          The script folder is the <code>resolve</code> folder from the Auto Scheduler code. DaVinci Resolve Studio must be installed
+          The shorts script comes with the app; choose a folder only to use your own copy. DaVinci Resolve Studio must be installed
           with scripting set to "Local" (Preferences → System → General). The group's caption style is{" "}
           <code>styles/&lt;group name&gt;.json</code>, otherwise the default style.
         </p>
