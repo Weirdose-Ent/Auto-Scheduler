@@ -3,8 +3,11 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { api, draftFromTodo, Group, isoDay, PostDraft, STEP_ACTIONS, TimelineItem, Todo, TodoStep } from "../api";
 import ScheduleTag from "./ScheduleTag";
 import { usePlannerSync } from "../lib/usePlannerSync";
+import { colourVar, defaultProject, inProject, personFor, projectName, useProjectFilter, useTeam } from "../lib/team";
+import { PersonBadge, PersonPicker, ProjectFilter, ProjectSelect } from "./TeamBits";
+import { Team } from "../api";
 
-const blank = (): Todo => ({ id: "", title: "", done: false, due: null, assignee: null, notes: null, steps: [], timelineId: null });
+const blank = (project: string | null = null): Todo => ({ id: "", title: "", done: false, due: null, assignee: null, notes: null, steps: [], timelineId: null, project });
 
 type Filter = "open" | "today" | "done";
 
@@ -22,6 +25,8 @@ export default function Todos({
   const [filter, setFilter] = useState<Filter>("open");
   const [editing, setEditing] = useState<Todo | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const team = useTeam(group.id);
+  const [project] = useProjectFilter(group.id);
 
   const load = useCallback(async () => {
     try {
@@ -66,6 +71,7 @@ export default function Todos({
 
   const today = isoDay(new Date());
   const shown = todos
+    .filter((t) => inProject(project, t.project))
     .filter((t) => (filter === "done" ? t.done : !t.done))
     .filter((t) => filter !== "today" || (t.due != null && t.due <= today))
     .sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999") || a.title.localeCompare(b.title));
@@ -81,6 +87,7 @@ export default function Todos({
           </p>
         </div>
         <div className="row">
+          <ProjectFilter groupId={group.id} onManage={() => onNavigate("settings:team")} />
           <div className="segmented" role="tablist">
             {(["open", "today", "done"] as Filter[]).map((f) => (
               <button key={f} role="tab" aria-selected={f === filter} className={f === filter ? "on" : ""} onClick={() => setFilter(f)}>
@@ -88,7 +95,7 @@ export default function Todos({
               </button>
             ))}
           </div>
-          <button className="primary" onClick={() => setEditing(blank())}>
+          <button className="primary" onClick={() => setEditing(blank(defaultProject(project)))}>
             New To-Do
           </button>
         </div>
@@ -99,6 +106,7 @@ export default function Todos({
         <TodoForm
           todo={editing}
           timeline={timeline}
+          team={team}
           onCancel={() => setEditing(null)}
           onSave={async (t) => {
             if (await save(t)) setEditing(null);
@@ -118,15 +126,17 @@ export default function Todos({
         {shown.map((t) => {
           const overdue = !t.done && t.due != null && t.due < today;
           const doneSteps = t.steps.filter((s) => s.done).length;
+          const who = personFor(team, t.assignee);
           return (
-            <li key={t.id} className={t.done ? "todo done" : "todo"}>
+            <li key={t.id} className={t.done ? "todo done" : "todo"} style={{ ["--who" as string]: who ? colourVar(who.color) : "transparent" }}>
               <label className="check big">
                 <input type="checkbox" checked={t.done} onChange={() => save({ ...t, done: !t.done })} />
                 <span className="todo-title">{t.title}</span>
               </label>
               <div className="todo-meta">
                 {t.due && <span className={overdue ? "due overdue" : "due"}>{t.due === today ? "Today" : t.due}</span>}
-                {t.assignee && <span className="chip">{t.assignee}</span>}
+                {t.assignee && <PersonBadge person={who} name={t.assignee} />}
+                {!project && projectName(team, t.project) && <span className="chip">{projectName(team, t.project)}</span>}
                 {itemName(t.timelineId) && <span className="chip">{itemName(t.timelineId)}</span>}
                 {t.steps.length > 0 && (
                   <span className="muted">
@@ -170,12 +180,14 @@ export default function Todos({
 function TodoForm({
   todo,
   timeline,
+  team,
   onSave,
   onCancel,
   onDelete,
 }: {
   todo: Todo;
   timeline: TimelineItem[];
+  team: Team | null;
   onSave: (t: Todo) => void;
   onCancel: () => void;
   onDelete?: () => void;
@@ -202,8 +214,8 @@ function TodoForm({
           <input type="date" value={t.due ?? ""} onChange={(e) => set({ due: e.target.value || null })} />
         </label>
         <label className="field">
-          <span>Who</span>
-          <input value={t.assignee ?? ""} onChange={(e) => set({ assignee: e.target.value })} placeholder="Name" />
+          <span>Project</span>
+          <ProjectSelect team={team} value={t.project} onChange={(project) => set({ project })} />
         </label>
         <label className="field">
           <span>Part of</span>
@@ -216,6 +228,10 @@ function TodoForm({
             ))}
           </select>
         </label>
+      </div>
+      <div className="field">
+        <span>Who's doing it</span>
+        <PersonPicker team={team} value={t.assignee} onChange={(assignee) => set({ assignee })} />
       </div>
       <div className="field">
         <span>Steps</span>

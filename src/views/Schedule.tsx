@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { api, draftFromItem, draftFromTodo, Group, isoDay, Post, PostDraft, platformName, TimelineItem, Todo } from "../api";
 import NewPostForm from "./NewPostForm";
+import { colourVar, inProject, personFor, postProjectId, useProjectFilter, useTeam } from "../lib/team";
+import { ProjectFilter } from "./TeamBits";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -24,8 +26,10 @@ export default function Schedule({
   composeNonce = 0,
   composeFile,
   composeDraft,
+  onNavigate,
 }: {
   group: Group;
+  onNavigate: (to: string) => void;
   composeNonce?: number;
   composeFile?: string;
   composeDraft?: PostDraft;
@@ -52,6 +56,8 @@ export default function Schedule({
     // remount the form so it picks up the new draft
     setTimeout(() => setComposing(true), 0);
   };
+  const team = useTeam(group.id);
+  const [project] = useProjectFilter(group.id);
   const [retried, setRetried] = useState<string[]>([]);
   const [retrying, setRetrying] = useState<string | null>(null);
 
@@ -89,11 +95,13 @@ export default function Schedule({
   }, [load]);
 
   const days = Array.from({ length: 7 }, (_, i) => new Date(weekStart.getTime() + i * DAY));
+  const linked = [...todos, ...timeline];
   const byDay = (d: Date) =>
     posts
       .filter((p) => new Date(p.publishDate).toDateString() === d.toDateString())
+      .filter((p) => inProject(project, postProjectId(team, p.id, linked)))
       .sort((a, b) => a.publishDate.localeCompare(b.publishDate));
-  const todosOn = (d: Date) => todos.filter((t) => t.due === isoDay(d));
+  const todosOn = (d: Date) => todos.filter((t) => t.due === isoDay(d) && inProject(project, t.project));
   const fromTodo = (postId: string) => todos.find((t) => t.postId === postId) ?? timeline.find((i) => i.postId === postId);
 
   // Campaigns, events and dates that touch this week, placed across the day columns.
@@ -101,6 +109,7 @@ export default function Schedule({
   const lastDay = isoDay(new Date(weekStart.getTime() + 6 * DAY));
   const dayIndex = (iso: string) => Math.round((new Date(`${iso}T00:00:00`).getTime() - weekStart.getTime()) / DAY);
   const band = timeline
+    .filter((i) => inProject(project, i.project))
     .filter((i) => i.start <= lastDay && (i.end ?? i.start) >= firstDay)
     .map((i) => ({ item: i, from: Math.max(0, dayIndex(i.start)), to: Math.min(6, dayIndex(i.end ?? i.start)) }));
 
@@ -138,6 +147,7 @@ export default function Schedule({
           <p className="muted">{group.name}</p>
         </div>
         <div className="row">
+          <ProjectFilter groupId={group.id} onManage={() => onNavigate("settings:team")} />
           <button onClick={() => setWeekStart(new Date(weekStart.getTime() - 7 * DAY))}>‹</button>
           <button onClick={() => setWeekStart(startOfWeek(new Date()))}>This week</button>
           <button onClick={() => setWeekStart(new Date(weekStart.getTime() + 7 * DAY))}>›</button>
@@ -194,8 +204,9 @@ export default function Schedule({
               {todosOn(d).map((t) => (
                 <button
                   key={t.id}
-                  className={`todo-chip${t.done ? " done" : ""}${t.postId ? " scheduled" : ""}`}
-                  title={t.postId ? "Already scheduled" : t.done ? "Done" : "Make a post for this To-Do"}
+                  style={{ ["--who" as string]: personFor(team, t.assignee) ? colourVar(personFor(team, t.assignee)!.color) : undefined }}
+                  className={`todo-chip${personFor(team, t.assignee) ? " has-who" : ""}${t.done ? " done" : ""}${t.postId ? " scheduled" : ""}`}
+                  title={`${t.postId ? "Already scheduled" : t.done ? "Done" : "Make a post for this To-Do"}${personFor(team, t.assignee) ? ` · ${personFor(team, t.assignee)!.name}` : ""}`}
                   onClick={() => !t.postId && !t.done && startDraft(draftFromTodo(t))}
                 >
                   <span className="dot-ring" aria-hidden />

@@ -6,8 +6,9 @@ import { applyShortcut, SHORTCUT_LABEL, shortcutWanted } from "../lib/shortcut";
 import { applyTheme, ThemeChoice, themeChoice } from "../lib/theme";
 import { play, setSoundsOn, soundsOn } from "../lib/sounds";
 import { ShortsSetup } from "./Shorts";
+import TeamSettings from "./TeamSettings";
 
-export type SettingsArea = "groups" | "shorts" | "themes";
+export type SettingsArea = "groups" | "team" | "shorts" | "themes";
 
 function ThemesAccess() {
   const [autostart, setAutostart] = useState(false);
@@ -216,13 +217,13 @@ export default function Settings({
       <header className="view-head">
         <div>
           <h1>Settings</h1>
-          <p className="muted">Your groups, Make shorts, and how the app looks.</p>
+          <p className="muted">Your groups, your team, Make shorts, and how the app looks.</p>
         </div>
         <div className="row">
           <div className="segmented" role="tablist">
-            {(["groups", "shorts", "themes"] as const).map((a) => (
+            {(["groups", "team", "shorts", "themes"] as const).map((a) => (
               <button key={a} role="tab" aria-selected={area === a} className={area === a ? "on" : ""} onClick={() => setArea(a)}>
-                {a === "groups" ? "Groups" : a === "shorts" ? "Shorts" : "Themes & accessibility"}
+                {a === "groups" ? "Groups" : a === "team" ? "Team & projects" : a === "shorts" ? "Shorts" : "Themes & accessibility"}
               </button>
             ))}
           </div>
@@ -230,6 +231,7 @@ export default function Settings({
       </header>
 
       {area === "themes" && <ThemesAccess />}
+      {area === "team" && <TeamSettings group={groups.find((g) => g.id === activeId) ?? groups[0] ?? null} />}
       {area === "shorts" && <ShortsSetup group={groups.find((g) => g.id === activeId) ?? groups[0] ?? null} />}
 
       {area === "groups" && ((groups.length === 0 && !manual) || adding) && (

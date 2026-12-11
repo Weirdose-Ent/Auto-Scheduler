@@ -245,7 +245,17 @@ pub async fn collect_snapshots(state: &AppState) -> (Vec<snapshot::Snapshot>, Ve
         }
         let analytics = snapshot::analytics_from(crate::metrics::post_table(&state.store, &group.id, 30).ok(), &accounts);
         let parts = snapshot::Parts {
-            todos: state.store.read_cache(&group.id, crate::planner::TODOS).unwrap_or_default(),
+            todos: {
+                // The phone site shows names, so swap each person's id for their name.
+                let team = crate::team::read(&state.store, &group.id);
+                let mut todos: Vec<crate::planner::Todo> = state.store.read_cache(&group.id, crate::planner::TODOS).unwrap_or_default();
+                for t in &mut todos {
+                    if let Some(p) = t.assignee.as_deref().and_then(|a| team.person(a)) {
+                        t.assignee = Some(p.name.clone());
+                    }
+                }
+                todos
+            },
             timeline: state.store.read_cache(&group.id, crate::planner::TIMELINE).unwrap_or_default(),
             accounts,
             posts,

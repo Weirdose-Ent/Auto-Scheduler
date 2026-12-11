@@ -152,7 +152,14 @@ export default function App() {
         {view === "schedule" &&
           (active ? (
             // key: switching group remounts the view so no state carries across groups
-            <Schedule key={active.id} group={active} composeNonce={composeNonce} composeFile={composeFile} composeDraft={composeDraft} />
+            <Schedule
+              key={active.id}
+              group={active}
+              composeNonce={composeNonce}
+              composeFile={composeFile}
+              composeDraft={composeDraft}
+              onNavigate={navigate}
+            />
           ) : (
             <div className="empty">
               <h2>Add a group to get started</h2>

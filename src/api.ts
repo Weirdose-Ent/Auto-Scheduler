@@ -81,6 +81,7 @@ export type Todo = {
   postId?: string | null;
   postAt?: string | null;
   updatedAt?: string | null;
+  project?: string | null;
 };
 
 export type TimelineKind = "event" | "campaign" | "date";
@@ -95,6 +96,7 @@ export type TimelineItem = {
   postId?: string | null;
   postAt?: string | null;
   updatedAt?: string | null;
+  project?: string | null;
 };
 
 /** What "Schedule this" hands to New post: a starting caption, a day, and the item to link back to. */
@@ -102,18 +104,21 @@ export type PostDraft = {
   caption: string;
   date?: string | null;
   source?: { kind: "todo" | "timeline"; id: string; title: string };
+  project?: string | null;
 };
 
 export const draftFromTodo = (t: Todo): PostDraft => ({
   caption: t.notes ?? t.title,
   date: t.due ?? null,
   source: { kind: "todo", id: t.id, title: t.title },
+  project: t.project ?? null,
 });
 
 export const draftFromItem = (i: TimelineItem): PostDraft => ({
   caption: i.notes ?? i.title,
   date: i.start,
   source: { kind: "timeline", id: i.id, title: i.title },
+  project: i.project ?? null,
 });
 
 export type CreatedPost = { postId: string; integration: string };
@@ -186,6 +191,11 @@ export const api = {
   listPosts: (groupId: string, start: Date, end: Date, cachedOnly = false) =>
     invoke<Cached<Post[]>>("list_posts", { groupId, start: start.toISOString(), end: end.toISOString(), cachedOnly }),
   createPost: (groupId: string, post: NewPost) => invoke<CreatedPost[]>("create_post", { groupId, post }),
+  getTeam: (groupId: string) => invoke<Team>("get_team", { groupId }),
+  saveTeam: (groupId: string, team: Team) => invoke<Team>("save_team", { groupId, team }),
+  setPostProject: (groupId: string, postIds: string[], projectId: string | null) =>
+    invoke<Team>("set_post_project", { groupId, postIds, projectId }),
+  teamFile: (groupId: string) => invoke<string>("team_file", { groupId }),
   linkPost: (groupId: string, kind: "todo" | "timeline", itemId: string, postId: string, postAt: string) =>
     invoke<void>("link_post", { groupId, kind, itemId, postId, postAt }),
   deletePost: (groupId: string, postId: string) => invoke<void>("delete_post", { groupId, postId }),
@@ -240,6 +250,10 @@ export const STEP_ACTIONS: { id: string; label: string }[] = [
 ];
 
 export const KIND_LABEL: Record<TimelineKind, string> = { event: "Event", campaign: "Campaign", date: "Important date" };
+
+export type Person = { id: string; name: string; color: string; login?: string | null };
+export type Project = { id: string; name: string; archived?: boolean };
+export type Team = { people: Person[]; projects: Project[]; postProjects: Record<string, string>; updatedAt?: string | null };
 
 export type ShortsSettings = { scriptDir?: string | null; outDir?: string | null };
 export type ShortsCheck = { scriptFound: boolean; scriptDir?: string | null; resolve?: string | null; style?: string | null; python?: string | null; problem?: string | null };

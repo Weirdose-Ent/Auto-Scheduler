@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { defaultProject, setTeam, useProjectFilter, useTeam } from "../lib/team";
+import { ProjectSelect } from "./TeamBits";
 import { open } from "@tauri-apps/plugin-dialog";
 import { play } from "../lib/sounds";
 import { api, Account, Group, Media, PlatformOptions, platformName, PostDraft } from "../api";
@@ -34,6 +36,9 @@ export default function NewPostForm({
     return toLocalInput(noon && noon > soon ? noon : soon);
   });
   const [mode, setMode] = useState<"schedule" | "draft">("schedule");
+  const team = useTeam(group.id);
+  const [filter] = useProjectFilter(group.id);
+  const [project, setProject] = useState<string | null>(draft ? draft.project ?? null : defaultProject(filter));
   const [media, setMedia] = useState<Media[]>([]);
   const [opts, setOpts] = useState<PlatformOptions>({ youtubePrivacy: "public", tiktokPrivacy: "PUBLIC_TO_EVERYONE", tiktokAllowComments: true, instagramPostType: "post" });
   const [tagsText, setTagsText] = useState("");
@@ -120,6 +125,12 @@ export default function NewPostForm({
           instagramTrial: isVideo && opts.instagramPostType !== "story" && !!opts.instagramTrial,
         },
       });
+      if (project && created?.length) {
+        await api
+          .setPostProject(group.id, created.map((c) => c.postId), project)
+          .then((t) => setTeam(group.id, t))
+          .catch(() => {});
+      }
       if (draft?.source && created?.[0]) {
         await api.linkPost(group.id, draft.source.kind, draft.source.id, created[0].postId, new Date(when).toISOString()).catch(() => {});
       }
@@ -201,6 +212,12 @@ export default function NewPostForm({
             <option value="draft">Draft</option>
           </select>
         </label>
+        {(team?.projects.length ?? 0) > 0 && (
+          <label className="field">
+            <span>Project</span>
+            <ProjectSelect team={team} value={project} onChange={setProject} />
+          </label>
+        )}
       </div>
 
       {needsTitle && (

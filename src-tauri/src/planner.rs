@@ -49,6 +49,9 @@ pub struct Todo {
     pub post_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub post_at: Option<String>,
+    /// Project id from the group's team file (see team.rs).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
     #[serde(default)]
     pub updated_at: Option<DateTime<Utc>>,
 }
@@ -72,6 +75,9 @@ pub struct TimelineItem {
     pub post_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub post_at: Option<String>,
+    /// Project id from the group's team file (see team.rs).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
     #[serde(default)]
     pub updated_at: Option<DateTime<Utc>>,
 }
@@ -95,6 +101,7 @@ pub fn validate_todo(mut t: Todo, timeline: &[TimelineItem]) -> Result<Todo, Str
     }
     t.assignee = clean(t.assignee);
     t.notes = clean(t.notes);
+    t.project = clean(t.project);
     t.timeline_id = clean(t.timeline_id);
     if let Some(tid) = &t.timeline_id {
         if !timeline.iter().any(|i| &i.id == tid) {
@@ -134,6 +141,7 @@ pub fn validate_item(mut i: TimelineItem) -> Result<TimelineItem, String> {
         }
     }
     i.notes = clean(i.notes);
+    i.project = clean(i.project);
     if i.id.is_empty() {
         i.id = uuid::Uuid::new_v4().to_string();
     }
@@ -268,7 +276,7 @@ mod tests {
     use super::*;
 
     fn todo(title: &str) -> Todo {
-        Todo { id: String::new(), title: title.into(), done: false, due: None, assignee: None, notes: None, steps: vec![], timeline_id: None, post_id: None, post_at: None, updated_at: None }
+        Todo { id: String::new(), title: title.into(), done: false, due: None, assignee: None, notes: None, steps: vec![], timeline_id: None, post_id: None, post_at: None, project: None, updated_at: None }
     }
 
     fn post(id: &str, state: &str) -> crate::postiz::Post {
@@ -290,7 +298,7 @@ mod tests {
         assert_eq!(tick_published(&mut list, &[post("p1", "PUBLISHED")]), 0);
     }
     fn item(kind: &str, start: &str, end: Option<&str>) -> TimelineItem {
-        TimelineItem { id: String::new(), title: "Launch".into(), kind: kind.into(), start: start.into(), end: end.map(Into::into), notes: None, post_id: None, post_at: None, updated_at: None }
+        TimelineItem { id: String::new(), title: "Launch".into(), kind: kind.into(), start: start.into(), end: end.map(Into::into), notes: None, post_id: None, post_at: None, project: None, updated_at: None }
     }
 
     #[test]
