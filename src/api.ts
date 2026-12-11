@@ -196,6 +196,7 @@ export const api = {
   setPostProject: (groupId: string, postIds: string[], projectId: string | null) =>
     invoke<Team>("set_post_project", { groupId, postIds, projectId }),
   teamFile: (groupId: string) => invoke<string>("team_file", { groupId }),
+  calendarLink: (groupId: string, reset = false) => invoke<string>("calendar_link", { groupId, reset }),
   linkPost: (groupId: string, kind: "todo" | "timeline", itemId: string, postId: string, postAt: string) =>
     invoke<void>("link_post", { groupId, kind, itemId, postId, postAt }),
   deletePost: (groupId: string, postId: string) => invoke<void>("delete_post", { groupId, postId }),
@@ -253,7 +254,7 @@ export const KIND_LABEL: Record<TimelineKind, string> = { event: "Event", campai
 
 export type Person = { id: string; name: string; color: string; login?: string | null };
 export type Project = { id: string; name: string; archived?: boolean };
-export type Team = { people: Person[]; projects: Project[]; postProjects: Record<string, string>; updatedAt?: string | null };
+export type Team = { people: Person[]; projects: Project[]; postProjects: Record<string, string>; feedToken?: string | null; updatedAt?: string | null };
 
 export type ShortsSettings = { scriptDir?: string | null; outDir?: string | null };
 export type ShortsCheck = { scriptFound: boolean; scriptDir?: string | null; resolve?: string | null; style?: string | null; python?: string | null; problem?: string | null };

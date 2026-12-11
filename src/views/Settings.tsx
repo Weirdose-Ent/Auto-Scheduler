@@ -7,6 +7,7 @@ import { applyTheme, ThemeChoice, themeChoice } from "../lib/theme";
 import { play, setSoundsOn, soundsOn } from "../lib/sounds";
 import { ShortsSetup } from "./Shorts";
 import TeamSettings from "./TeamSettings";
+import CalendarLink from "./CalendarLink";
 
 export type SettingsArea = "groups" | "team" | "shorts" | "themes";
 
@@ -352,6 +353,8 @@ export default function Settings({
               </button>
             </div>
           </div>
+
+          {editing.id && hasKey && <CalendarLink group={editing} />}
 
           {/* Only the team who run the phone site need this, so it stays closed. */}
           <details className="advanced team-only">

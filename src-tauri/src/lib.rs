@@ -1,4 +1,5 @@
 mod caldav;
+mod feed;
 mod commands;
 mod groups;
 mod invite;
@@ -139,6 +140,7 @@ pub fn run() {
             team::save_team,
             team::set_post_project,
             team::team_file,
+            team::calendar_link,
             planner::delete_todo,
             planner::list_timeline,
             planner::save_timeline_item,

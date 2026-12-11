@@ -63,6 +63,9 @@ pub struct Team {
     /// Postiz post id -> project id, for posts that aren't made from a To-Do or Timeline item.
     #[serde(default)]
     pub post_projects: BTreeMap<String, String>,
+    /// Secret part of the group's "Add to my calendar" link (see feed.rs). None until someone makes the link.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feed_token: Option<String>,
     #[serde(default)]
     pub updated_at: Option<DateTime<Utc>>,
 }
@@ -209,6 +212,21 @@ pub fn set_post_project(state: State<AppState>, group_id: String, post_ids: Vec<
     Ok(team)
 }
 
+/// The group's "Add to my calendar" link, made the first time it's asked for.
+/// `reset` swaps in a new secret, so the old link stops working at the next publish.
+#[tauri::command(async)]
+pub fn calendar_link(state: State<AppState>, group_id: String, reset: bool) -> Result<String, String> {
+    state.store.get(&group_id)?;
+    let mut team = read(&state.store, &group_id);
+    if reset || team.feed_token.as_deref().and_then(crate::feed::feed_key).is_none() {
+        team.feed_token = Some(crate::feed::new_token());
+        team.updated_at = Some(Utc::now());
+        write(&state.store, &group_id, &team)?;
+    }
+    let key = team.feed_token.as_deref().and_then(crate::feed::feed_key).ok_or("Couldn't make the link")?;
+    Ok(format!("{}/{key}", crate::publish::SITE_URL))
+}
+
 /// Where the team file lives, for "Show the team file".
 #[tauri::command(async)]
 pub fn team_file(state: State<AppState>, group_id: String) -> Result<String, String> {
@@ -235,6 +253,7 @@ mod tests {
             people: vec![Person { id: "".into(), name: " Abel ".into(), color: "green".into(), login: None }, Person { id: "".into(), name: "  ".into(), color: "x".into(), login: None }],
             projects: vec![Project { id: "".into(), name: "Winter Drop!".into(), archived: false }],
             post_projects: [("p1".to_string(), "winter-drop".to_string()), ("p2".to_string(), "gone".to_string())].into(),
+            feed_token: None,
             updated_at: None,
         };
         let t = validate(t).unwrap();

@@ -14,7 +14,7 @@ use tauri::State;
 
 // ---------- iCalendar text ----------
 
-fn esc(s: &str) -> String {
+pub(crate) fn esc(s: &str) -> String {
     s.replace('\\', "\\\\").replace(';', "\\;").replace(',', "\\,").replace('\r', "").replace('\n', "\\n")
 }
 
@@ -36,7 +36,7 @@ fn unesc(s: &str) -> String {
 }
 
 /// Folds a content line at 74 bytes, as iCalendar requires.
-fn fold(line: &str) -> String {
+pub(crate) fn fold(line: &str) -> String {
     let mut out = String::new();
     let mut n = 0;
     for c in line.chars() {
@@ -58,10 +58,10 @@ pub struct Component {
 }
 
 impl Component {
-    fn get(&self, name: &str) -> Option<&str> {
+    pub(crate) fn get(&self, name: &str) -> Option<&str> {
         self.props.iter().find(|p| p.0 == name).map(|p| p.2.as_str())
     }
-    fn get_with_params(&self, name: &str) -> Option<(&str, &str)> {
+    pub(crate) fn get_with_params(&self, name: &str) -> Option<(&str, &str)> {
         self.props.iter().find(|p| p.0 == name).map(|p| (p.1.as_str(), p.2.as_str()))
     }
 }
@@ -110,7 +110,7 @@ fn ics_date(d: &str) -> Option<NaiveDate> {
     NaiveDate::parse_from_str(&digits, "%Y%m%d").ok()
 }
 
-fn ics_stamp(t: DateTime<Utc>) -> String {
+pub(crate) fn ics_stamp(t: DateTime<Utc>) -> String {
     t.format("%Y%m%dT%H%M%SZ").to_string()
 }
 
