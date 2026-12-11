@@ -39,7 +39,7 @@ jobs:
         include:
           # Intel Mac runner: a separate, less busy pool than the Apple Silicon
           # one; it still builds a universal app for M-series and Intel Macs.
-          - platform: macos-14
+          - platform: macos-15
             args: --target universal-apple-darwin
           - platform: windows-latest
             args: ""
