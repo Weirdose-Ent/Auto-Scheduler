@@ -7,5 +7,10 @@ export default defineConfig({
   base: "./",
   plugins: [react()],
   server: { port: 1430 },
-  build: { outDir: "dist", emptyOutDir: true },
+  build: {
+    outDir: "dist",
+    emptyOutDir: true,
+    // React in its own file, so a site update only re-uploads the (small) app code.
+    rollupOptions: { output: { manualChunks: (id) => (/node_modules\/(react|react-dom|scheduler)\//.test(id) ? "react" : undefined) } },
+  },
 });
