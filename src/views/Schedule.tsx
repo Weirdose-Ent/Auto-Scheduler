@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { api, Group, Post, platformName } from "../api";
+import { api, draftFromItem, draftFromTodo, Group, isoDay, Post, PostDraft, platformName, TimelineItem, Todo } from "../api";
 import NewPostForm from "./NewPostForm";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -23,10 +23,12 @@ export default function Schedule({
   group,
   composeNonce = 0,
   composeFile,
+  composeDraft,
 }: {
   group: Group;
   composeNonce?: number;
   composeFile?: string;
+  composeDraft?: PostDraft;
 }) {
   const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
   const [posts, setPosts] = useState<Post[]>([]);
@@ -34,9 +36,22 @@ export default function Schedule({
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [composing, setComposing] = useState(composeNonce > 0);
+  const [draft, setDraft] = useState<PostDraft | undefined>(composeDraft);
   useEffect(() => {
-    if (composeNonce > 0) setComposing(true);
+    if (composeNonce > 0) {
+      setDraft(composeDraft);
+      setComposing(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [composeNonce]);
+  const [todos, setTodos] = useState<Todo[]>([]);
+  const [timeline, setTimeline] = useState<TimelineItem[]>([]);
+  const startDraft = (d?: PostDraft) => {
+    setDraft(d);
+    setComposing(false);
+    // remount the form so it picks up the new draft
+    setTimeout(() => setComposing(true), 0);
+  };
   const [retried, setRetried] = useState<string[]>([]);
   const [retrying, setRetrying] = useState<string | null>(null);
 
@@ -54,6 +69,9 @@ export default function Schedule({
       })
       .catch(() => {});
     api.retriedPosts(group.id).then(setRetried).catch(() => {});
+    // To-Dos and the Timeline live on this computer, so these come back at once.
+    api.listTodos(group.id).then(setTodos).catch(() => {});
+    api.listTimeline(group.id).then(setTimeline).catch(() => {});
     try {
       const res = await api.listPosts(group.id, weekStart, weekEnd);
       showedSaved = true;
@@ -75,6 +93,16 @@ export default function Schedule({
     posts
       .filter((p) => new Date(p.publishDate).toDateString() === d.toDateString())
       .sort((a, b) => a.publishDate.localeCompare(b.publishDate));
+  const todosOn = (d: Date) => todos.filter((t) => t.due === isoDay(d));
+  const fromTodo = (postId: string) => todos.find((t) => t.postId === postId) ?? timeline.find((i) => i.postId === postId);
+
+  // Campaigns, events and dates that touch this week, placed across the day columns.
+  const firstDay = isoDay(weekStart);
+  const lastDay = isoDay(new Date(weekStart.getTime() + 6 * DAY));
+  const dayIndex = (iso: string) => Math.round((new Date(`${iso}T00:00:00`).getTime() - weekStart.getTime()) / DAY);
+  const band = timeline
+    .filter((i) => i.start <= lastDay && (i.end ?? i.start) >= firstDay)
+    .map((i) => ({ item: i, from: Math.max(0, dayIndex(i.start)), to: Math.min(6, dayIndex(i.end ?? i.start)) }));
 
   async function remove(p: Post) {
     if (!confirm("Delete this post from the schedule?")) return;
@@ -117,7 +145,7 @@ export default function Schedule({
           <button onClick={load} disabled={loading}>
             {loading ? "Loading…" : "Refresh"}
           </button>
-          <button className="primary" onClick={() => setComposing(true)}>
+          <button className="primary" onClick={() => startDraft(undefined)}>
             New post
           </button>
         </div>
@@ -129,13 +157,31 @@ export default function Schedule({
       {composing && (
         <NewPostForm
           group={group}
-          initialFile={composeFile}
+          initialFile={draft ? undefined : composeFile}
+          draft={draft}
           onClose={() => setComposing(false)}
           onCreated={() => {
             setComposing(false);
             load();
           }}
         />
+      )}
+
+      {band.length > 0 && (
+        <div className="week-band">
+          {band.map(({ item, from, to }) => (
+            <button
+              key={item.id}
+              className={`band-item kind-${item.kind}${item.postAt ? " scheduled" : ""}`}
+              style={{ gridColumn: `${from + 1} / ${to + 2}` }}
+              title={item.postAt ? "Already scheduled" : "Make a post for this"}
+              onClick={() => !item.postAt && startDraft(draftFromItem(item))}
+            >
+              {item.title}
+              {item.postAt && <span aria-hidden> ✓</span>}
+            </button>
+          ))}
+        </div>
       )}
 
       <div className="week">
@@ -145,7 +191,19 @@ export default function Schedule({
           return (
             <div key={d.toISOString()} className={today ? "day today" : "day"}>
               <div className="day-head">{d.toLocaleDateString(undefined, { weekday: "short", day: "numeric" })}</div>
-              {items.length === 0 && <div className="day-empty">Nothing scheduled</div>}
+              {todosOn(d).map((t) => (
+                <button
+                  key={t.id}
+                  className={`todo-chip${t.done ? " done" : ""}${t.postId ? " scheduled" : ""}`}
+                  title={t.postId ? "Already scheduled" : t.done ? "Done" : "Make a post for this To-Do"}
+                  onClick={() => !t.postId && !t.done && startDraft(draftFromTodo(t))}
+                >
+                  <span className="dot-ring" aria-hidden />
+                  <span className="todo-chip-title">{t.title}</span>
+                  {!t.postId && !t.done && <span className="plus">+ Post</span>}
+                </button>
+              ))}
+              {items.length === 0 && todosOn(d).length === 0 && <div className="day-empty">Nothing scheduled</div>}
               {items.map((p) => (
                 <article key={p.id} className={`post state-${p.state.toLowerCase()}`}>
                   <div className="post-top">
@@ -157,6 +215,7 @@ export default function Schedule({
                     </span>
                   </div>
                   <div className="acct">{p.integration.name}</div>
+                  {fromTodo(p.id) && <div className="from-todo">↳ {fromTodo(p.id)!.title}</div>}
                   <p className="caption">{p.content.replace(/<[^>]+>/g, "").slice(0, 120) || <em>No caption</em>}</p>
                   <div className="post-foot">
                     <span className="state">{STATE_LABEL[p.state] ?? p.state}</span>

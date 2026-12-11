@@ -56,3 +56,7 @@ Settings → Phone site, and it keeps the site up to date.
   *Reconnected* on the banner.
 - **Mac says the app is damaged**: run `xattr -cr "/Applications/Auto Scheduler.app"`
   in Terminal, then open it again.
+
+## Credits
+
+Interface sounds: "Interface Sounds" by Kenney (www.kenney.nl), CC0 1.0 (public domain). Licence file: `src/assets/sounds/LICENSE-Kenney-CC0.txt`. Turn them off in Settings → This computer.

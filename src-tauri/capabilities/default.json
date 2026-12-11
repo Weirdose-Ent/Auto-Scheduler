@@ -16,6 +16,7 @@
     "autostart:allow-disable",
     "autostart:allow-is-enabled",
     "dialog:allow-save",
-    "notification:default"
+    "notification:default",
+    "core:window:allow-set-theme"
   ]
 }

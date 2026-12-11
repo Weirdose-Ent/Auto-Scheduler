@@ -324,6 +324,8 @@ pub struct OverviewItem {
     pub by_platform: BTreeMap<String, f64>,
     /// day -> total across accounts
     pub daily: BTreeMap<String, f64>,
+    /// platform id -> day -> total (for the per-platform lines in Graphs)
+    pub daily_by_platform: BTreeMap<String, BTreeMap<String, f64>>,
 }
 
 /// rows: (account id, platform, label, day, value). Followers count the latest day per
@@ -348,6 +350,7 @@ pub fn build_overview(rows: &[(String, String, String, String, f64)]) -> Vec<Ove
         }
         let item = items.entry(c).or_insert_with(|| OverviewItem { category: c.into(), ..Default::default() });
         *item.daily.entry(day.clone()).or_default() += v;
+        *item.daily_by_platform.entry(platform.clone()).or_default().entry(day.clone()).or_default() += v;
         if c == "Followers" {
             let e = latest.entry((acc.clone(), c)).or_insert((day.clone(), *v, platform.clone()));
             if day >= &e.0 {
@@ -471,6 +474,8 @@ mod tests {
         assert_eq!(get("Views").total, 150.0);
         assert_eq!(get("Views").by_platform["instagram"], 120.0);
         assert_eq!(get("Views").daily["2026-12-02"], 100.0);
+        assert_eq!(get("Views").daily_by_platform["instagram"]["2026-12-02"], 70.0);
+        assert_eq!(get("Views").daily_by_platform["facebook"]["2026-12-02"], 30.0);
         assert_eq!(o[0].category, "Followers");
     }
 

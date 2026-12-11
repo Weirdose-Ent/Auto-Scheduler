@@ -157,6 +157,8 @@ mod tests {
             notes: None,
             steps: vec![],
             timeline_id: None,
+            post_id: None,
+            post_at: None,
             updated_at: None,
         }
     }

@@ -1,13 +1,22 @@
 import { useCallback, useEffect, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { api, Group, isoDay, STEP_ACTIONS, TimelineItem, Todo, TodoStep } from "../api";
+import { api, draftFromTodo, Group, isoDay, PostDraft, STEP_ACTIONS, TimelineItem, Todo, TodoStep } from "../api";
+import ScheduleTag from "./ScheduleTag";
 import { usePlannerSync } from "../lib/usePlannerSync";
 
 const blank = (): Todo => ({ id: "", title: "", done: false, due: null, assignee: null, notes: null, steps: [], timelineId: null });
 
 type Filter = "open" | "today" | "done";
 
-export default function Todos({ group, onNavigate }: { group: Group; onNavigate: (to: string) => void }) {
+export default function Todos({
+  group,
+  onNavigate,
+  onSchedule,
+}: {
+  group: Group;
+  onNavigate: (to: string) => void;
+  onSchedule: (d: PostDraft) => void;
+}) {
   const [todos, setTodos] = useState<Todo[]>([]);
   const [timeline, setTimeline] = useState<TimelineItem[]>([]);
   const [filter, setFilter] = useState<Filter>("open");
@@ -72,11 +81,13 @@ export default function Todos({ group, onNavigate }: { group: Group; onNavigate:
           </p>
         </div>
         <div className="row">
-          {(["open", "today", "done"] as Filter[]).map((f) => (
-            <button key={f} className={f === filter ? "primary" : ""} onClick={() => setFilter(f)}>
-              {f === "open" ? "Open" : f === "today" ? "Due today" : "Done"}
-            </button>
-          ))}
+          <div className="segmented" role="tablist">
+            {(["open", "today", "done"] as Filter[]).map((f) => (
+              <button key={f} role="tab" aria-selected={f === filter} className={f === filter ? "on" : ""} onClick={() => setFilter(f)}>
+                {f === "open" ? "Open" : f === "today" ? "Due today" : "Done"}
+              </button>
+            ))}
+          </div>
           <button className="primary" onClick={() => setEditing(blank())}>
             New To-Do
           </button>
@@ -122,6 +133,7 @@ export default function Todos({ group, onNavigate }: { group: Group; onNavigate:
                     {doneSteps}/{t.steps.length} steps
                   </span>
                 )}
+                {(!t.done || t.postAt) && <ScheduleTag postAt={t.postAt} onSchedule={() => onSchedule(draftFromTodo(t))} onOpen={() => onNavigate("schedule")} />}
                 <button className="link" onClick={() => setEditing(t)}>
                   Edit
                 </button>

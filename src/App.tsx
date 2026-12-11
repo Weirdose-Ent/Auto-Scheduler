@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { applyShortcut, shortcutWanted } from "./lib/shortcut";
-import { api, Group } from "./api";
+import { api, Group, PostDraft } from "./api";
 import Analytics from "./views/Analytics";
 import PolicyGate from "./views/PolicyGate";
 import ProfileMenu from "./views/ProfileMenu";
@@ -30,6 +30,7 @@ export default function App() {
   const [view, setView] = useState<View>("schedule");
   const [composeNonce, setComposeNonce] = useState(0);
   const [composeFile, setComposeFile] = useState<string | undefined>();
+  const [composeDraft, setComposeDraft] = useState<PostDraft | undefined>();
   // null while checking, so the consent screen never flashes up for people who already accepted
   const [policyOk, setPolicyOk] = useState<boolean | null>(null);
 
@@ -41,6 +42,7 @@ export default function App() {
   const navigate = useCallback((to: string) => {
     if (to === "new-post") {
       setComposeFile(undefined);
+      setComposeDraft(undefined);
       setView("schedule");
       setComposeNonce((n) => n + 1);
     } else if (["schedule", "shorts", "todo", "timeline", "analytics", "settings"].includes(to)) {
@@ -55,6 +57,14 @@ export default function App() {
       un.then((f) => f());
     };
   }, [navigate]);
+
+  /** "Schedule this" on a To-Do or Timeline item: open New post filled in from it. */
+  const scheduleItem = useCallback((d: PostDraft) => {
+    setComposeFile(undefined);
+    setComposeDraft(d);
+    setView("schedule");
+    setComposeNonce((n) => n + 1);
+  }, []);
 
   const reloadGroups = useCallback(async () => {
     const list = await api.listGroups();
@@ -121,18 +131,19 @@ export default function App() {
             group={active}
             onCompose={(file) => {
               setComposeFile(file);
+              setComposeDraft(undefined);
               setView("schedule");
               setComposeNonce((n) => n + 1);
             }}
           />
         )}
         {view === "analytics" && active && <Analytics key={active.id} group={active} />}
-        {view === "todo" && active && <Todos key={active.id} group={active} onNavigate={navigate} />}
-        {view === "timeline" && active && <Timeline key={active.id} group={active} onNavigate={navigate} />}
+        {view === "todo" && active && <Todos key={active.id} group={active} onNavigate={navigate} onSchedule={scheduleItem} />}
+        {view === "timeline" && active && <Timeline key={active.id} group={active} onNavigate={navigate} onSchedule={scheduleItem} />}
         {view === "schedule" &&
           (active ? (
             // key: switching group remounts the view so no state carries across groups
-            <Schedule key={active.id} group={active} composeNonce={composeNonce} composeFile={composeFile} />
+            <Schedule key={active.id} group={active} composeNonce={composeNonce} composeFile={composeFile} composeDraft={composeDraft} />
           ) : (
             <div className="empty">
               <h2>Add a group to get started</h2>

@@ -156,6 +156,7 @@ pub async fn list_posts(
             saved.retain(|p| !in_range(p, start, end) && !posts.iter().any(|n| n.id == p.id));
             saved.extend(posts.iter().cloned());
             state.store.write_cache(&group_id, "posts.json", &saved)?;
+            crate::planner::tick_published_in_store(&state.store, &group_id, &posts);
             Ok(Cached { data: posts, offline: false, error: None })
         }
         Err(e) => Ok(Cached { data: cached_posts_in(&state, &group_id, start, end), offline: true, error: Some(e) }),

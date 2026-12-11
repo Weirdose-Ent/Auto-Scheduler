@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, Account, AnalyticsSeries, Group, OverviewItem, platformName } from "../api";
 import PostsTable from "./PostsTable";
+import Graphs from "./Graphs";
 
 const RANGES = [7, 30, 90];
 
@@ -38,7 +39,7 @@ export default function Analytics({ group }: { group: Group }) {
   const [offline, setOffline] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [tab, setTab] = useState<"overview" | "accounts" | "posts">("overview");
+  const [tab, setTab] = useState<"overview" | "graphs" | "accounts" | "posts">("overview");
 
   useEffect(() => {
     const apply = (r: { data: Account[] }) => {
@@ -89,25 +90,33 @@ export default function Analytics({ group }: { group: Group }) {
           <p className="muted">{group.name}</p>
         </div>
         <div className="row">
-          <button className={tab === "overview" ? "primary" : ""} onClick={() => setTab("overview")}>
-            Overview
-          </button>
-          <button className={tab === "accounts" ? "primary" : ""} onClick={() => setTab("accounts")}>
-            Accounts
-          </button>
-          <button className={tab === "posts" ? "primary" : ""} onClick={() => setTab("posts")}>
-            Posts
-          </button>
+          <div className="segmented" role="tablist">
+            {(
+              [
+                ["overview", "Overview"],
+                ["graphs", "Graphs"],
+                ["accounts", "Accounts"],
+                ["posts", "Posts"],
+              ] as const
+            ).map(([id, label]) => (
+              <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "on" : ""} onClick={() => setTab(id)}>
+                {label}
+              </button>
+            ))}
+          </div>
           <span className="divider" />
-          {RANGES.map((d) => (
-            <button key={d} className={d === days ? "primary" : ""} onClick={() => setDays(d)}>
-              {d} days
-            </button>
-          ))}
+          <div className="segmented">
+            {RANGES.map((d) => (
+              <button key={d} className={d === days ? "on" : ""} onClick={() => setDays(d)}>
+                {d} days
+              </button>
+            ))}
+          </div>
         </div>
       </header>
 
       {tab === "overview" && <Overview group={group} days={days} />}
+      {tab === "graphs" && <Graphs group={group} days={days} />}
       {tab === "posts" && <PostsTable group={group} days={days} />}
       {tab === "accounts" && (
       <>

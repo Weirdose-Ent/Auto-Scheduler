@@ -3,11 +3,15 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { api, Group, PhoneSiteInfo } from "../api";
 import { applyShortcut, SHORTCUT_LABEL, shortcutWanted } from "../lib/shortcut";
+import { applyTheme, ThemeChoice, themeChoice } from "../lib/theme";
+import { play, setSoundsOn, soundsOn } from "../lib/sounds";
 
 function ThisComputer() {
   const [autostart, setAutostart] = useState(false);
   const [shortcut, setShortcut] = useState(shortcutWanted());
   const [msg, setMsg] = useState<string | null>(null);
+  const [theme, setTheme] = useState<ThemeChoice>(themeChoice());
+  const [sounds, setSounds] = useState(soundsOn());
 
   useEffect(() => {
     isEnabled().then(setAutostart).catch(() => setAutostart(false));
@@ -16,6 +20,44 @@ function ThisComputer() {
   return (
     <div className="panel">
       <h2>This computer</h2>
+      <div className="appearance">
+        <span>Appearance</span>
+        <div className="segmented" role="radiogroup" aria-label="Appearance">
+          {(
+            [
+              ["light", "Light"],
+              ["dark", "Dark"],
+              ["system", "Match computer"],
+            ] as const
+          ).map(([v, label]) => (
+            <button
+              key={v}
+              role="radio"
+              aria-checked={theme === v}
+              className={theme === v ? "on" : ""}
+              onClick={() => {
+                setTheme(v);
+                applyTheme(v);
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <label className="check" data-sound="none">
+        <input
+          type="checkbox"
+          checked={sounds}
+          onChange={(e) => {
+            const on = e.target.checked;
+            setSoundsOn(on);
+            setSounds(on);
+            if (on) play("tick");
+          }}
+        />
+        Little click sounds when you tap things
+      </label>
       <label className="check">
         <input
           type="checkbox"
@@ -170,11 +212,13 @@ export default function Settings({
           <p className="muted">Your groups, your team and this computer.</p>
         </div>
         <div className="row">
-          {(["groups", "computer", "phone"] as const).map((a) => (
-            <button key={a} className={area === a ? "primary" : ""} onClick={() => setArea(a)}>
-              {a === "groups" ? "Groups" : a === "computer" ? "This computer" : "Phone site"}
-            </button>
-          ))}
+          <div className="segmented" role="tablist">
+            {(["groups", "computer", "phone"] as const).map((a) => (
+              <button key={a} role="tab" aria-selected={area === a} className={area === a ? "on" : ""} onClick={() => setArea(a)}>
+                {a === "groups" ? "Groups" : a === "computer" ? "This computer" : "Phone site"}
+              </button>
+            ))}
+          </div>
         </div>
       </header>
 

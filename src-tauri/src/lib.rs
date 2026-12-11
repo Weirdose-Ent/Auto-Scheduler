@@ -133,6 +133,7 @@ pub fn run() {
             commands::show_window,
             planner::list_todos,
             planner::save_todo,
+            planner::link_post,
             planner::delete_todo,
             planner::list_timeline,
             planner::save_timeline_item,
