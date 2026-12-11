@@ -17,10 +17,20 @@ const LANGS = [
 
 const base = (p: string) => p.split(/[\\/]/).pop() ?? p;
 
+/** This computer's shorts setup, checked once at launch and kept while the app runs. */
+const cache: { settings?: ShortsSettings; checks: Record<string, ShortsCheck> } = { checks: {} };
+
+/** Called at launch (and when the group changes) so the Make shorts screen opens ready. */
+export async function warmShortsCheck(groupId: string) {
+  if (!cache.settings) cache.settings = await api.shortsSettings().catch(() => ({}));
+  if (!cache.checks[groupId]) cache.checks[groupId] = await api.checkShorts(groupId);
+  return cache.checks[groupId];
+}
+
 /** P3/P4: landscape clips → captioned 9:16 shorts in DaVinci Resolve, then draft posts. */
 export default function Shorts({ group, onCompose }: { group: Group; onCompose: (file: string) => void }) {
-  const [settings, setSettings] = useState<ShortsSettings>({});
-  const [check, setCheck] = useState<ShortsCheck | null>(null);
+  const [settings, setSettings] = useState<ShortsSettings>(cache.settings ?? {});
+  const [check, setCheck] = useState<ShortsCheck | null>(cache.checks[group.id] ?? null);
   const [clips, setClips] = useState<string[]>([]);
   const [language, setLanguage] = useState("en");
   const [noCaptions, setNoCaptions] = useState(false);
@@ -35,10 +45,23 @@ export default function Shorts({ group, onCompose }: { group: Group; onCompose: 
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const logRef = useRef<HTMLPreElement>(null);
 
-  const recheck = () => api.checkShorts(group.id).then(setCheck).catch((e) => setError(String(e)));
+  /** Re-checks after a folder is changed; the result replaces the saved one. */
+  const recheck = () =>
+    api
+      .checkShorts(group.id)
+      .then((c) => {
+        cache.checks[group.id] = c;
+        setCheck(c);
+      })
+      .catch((e) => setError(String(e)));
   useEffect(() => {
-    api.shortsSettings().then(setSettings);
-    recheck();
+    // Use the launch-time check; only run it now if it hasn't finished yet.
+    warmShortsCheck(group.id)
+      .then((c) => {
+        setSettings(cache.settings ?? {});
+        setCheck(c);
+      })
+      .catch((e) => setError(String(e)));
     const un = listen<string>("shorts-log", (e) => setLog((l) => [...l.slice(-400), e.payload]));
     return () => {
       un.then((f) => f()).catch(() => {});
@@ -53,6 +76,7 @@ export default function Shorts({ group, onCompose }: { group: Group; onCompose: 
     const dir = await open({ directory: true });
     if (!dir || Array.isArray(dir)) return;
     const saved = await api.saveShortsSettings({ ...settings, [key]: dir });
+    cache.settings = saved;
     setSettings(saved);
     recheck();
   }
@@ -122,6 +146,9 @@ export default function Shorts({ group, onCompose }: { group: Group; onCompose: 
 
       <div className="panel shorts-setup">
         <h2>This computer</h2>
+        {!check ? (
+          <p className="muted">Checking this computer…</p>
+        ) : (
         <div className="kv">
           <span>Shorts script folder</span>
           <span>
@@ -139,6 +166,7 @@ export default function Shorts({ group, onCompose }: { group: Group; onCompose: 
           <span>Python</span>
           <span>{check?.python ?? <em className="muted">not found</em>}</span>
         </div>
+        )}
         {check?.problem && <div className="banner warn">{check.problem}</div>}
         <p className="note">
           The shorts script comes with the app; choose a folder only to use your own copy. DaVinci Resolve Studio must be installed

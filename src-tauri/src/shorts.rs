@@ -163,10 +163,12 @@ fn find_resolve() -> Option<String> {
 }
 
 #[tauri::command]
-pub fn check_shorts(app: AppHandle, state: State<AppState>, group_id: String) -> Result<ShortsCheck, String> {
+pub async fn check_shorts(app: AppHandle, state: State<'_, AppState>, group_id: String) -> Result<ShortsCheck, String> {
     let group = state.store.get(&group_id)?;
-    let python = python_version();
-    let resolve = find_resolve();
+    // Starting Python can take a second on Windows: keep it off the UI thread.
+    let (python, resolve) = tokio::task::spawn_blocking(|| (python_version(), find_resolve()))
+        .await
+        .map_err(|e| e.to_string())?;
     let Some(dir) = script_dir(&app, &load(&state)) else {
         return Ok(ShortsCheck {
             script_found: false,

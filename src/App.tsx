@@ -6,7 +6,7 @@ import Analytics from "./views/Analytics";
 import PolicyGate from "./views/PolicyGate";
 import ReauthBanner from "./views/ReauthBanner";
 import Schedule from "./views/Schedule";
-import Shorts from "./views/Shorts";
+import Shorts, { warmShortsCheck } from "./views/Shorts";
 import Settings from "./views/Settings";
 import Timeline from "./views/Timeline";
 import Todos from "./views/Todos";
@@ -30,7 +30,8 @@ export default function App() {
   const [view, setView] = useState<View>("schedule");
   const [composeNonce, setComposeNonce] = useState(0);
   const [composeFile, setComposeFile] = useState<string | undefined>();
-  const [policyOk, setPolicyOk] = useState(false);
+  // null while checking, so the consent screen never flashes up for people who already accepted
+  const [policyOk, setPolicyOk] = useState<boolean | null>(null);
 
   useEffect(() => {
     api.policyStatus().then((s) => setPolicyOk(s.accepted)).catch(() => setPolicyOk(false));
@@ -72,6 +73,12 @@ export default function App() {
 
   const active = groups.find((g) => g.id === activeId) ?? null;
 
+  // Check the shorts setup once at launch (and per group) so Make shorts opens ready.
+  useEffect(() => {
+    if (policyOk && activeId) warmShortsCheck(activeId).catch(() => {});
+  }, [policyOk, activeId]);
+
+  if (policyOk === null) return null;
   if (!policyOk) return <PolicyGate onAccepted={() => setPolicyOk(true)} />;
 
   return (
