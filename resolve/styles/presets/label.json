@@ -1,0 +1,46 @@
+{
+  "name": "Label",
+  "description": "Lower-case typewriter text on white tags, like a note stuck on the video; the word being said turns red.",
+  "group": null,
+  "mode": "overlay",
+  "remove_punctuation": true,
+  "min_frames": 6,
+  "layout": "lines",
+  "words_per_caption": 4,
+  "max_chars": 22,
+  "case": "lower",
+  "font": "SpaceMono-Bold.ttf",
+  "size": 70,
+  "color": "#111111",
+  "box": {
+    "color": "#FFFFFF",
+    "opacity": 1.0,
+    "radius": 10,
+    "pad": [
+      22,
+      14
+    ],
+    "per_line": true
+  },
+  "highlight": {
+    "mode": "color",
+    "color": "#E5243B"
+  },
+  "shadow": {
+    "opacity": 0.3,
+    "offset": [
+      0,
+      6
+    ],
+    "blur": 10
+  },
+  "anchor": [
+    0.5,
+    0.67
+  ],
+  "max_width": 0.78,
+  "max_lines": 2,
+  "line_spacing": 1.35,
+  "fallback_font": "Space Mono",
+  "fallback_font_style": "Bold"
+}

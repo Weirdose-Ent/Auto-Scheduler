@@ -184,6 +184,8 @@ export const api = {
   saveShortsSettings: (settings: ShortsSettings) => invoke<ShortsSettings>("save_shorts_settings", { settings }),
   checkShorts: (groupId: string) => invoke<ShortsCheck>("check_shorts", { groupId }),
   runShorts: (groupId: string, options: ShortsRunOptions) => invoke<ShortsReport>("run_shorts", { groupId, options }),
+  captionStyles: (groupId: string) => invoke<CaptionStyle[]>("caption_styles", { groupId }),
+  installPillow: () => invoke<void>("install_pillow"),
   deleteGroup: (groupId: string) => invoke<void>("delete_group", { groupId }),
   testConnection: (groupId: string) => invoke<boolean>("test_connection", { groupId }),
   /** cachedOnly: the saved copy straight away, no call to Postiz (show it, then load fresh). */
@@ -257,7 +259,8 @@ export type Project = { id: string; name: string; archived?: boolean };
 export type Team = { people: Person[]; projects: Project[]; postProjects: Record<string, string>; feedToken?: string | null; updatedAt?: string | null };
 
 export type ShortsSettings = { scriptDir?: string | null; outDir?: string | null };
-export type ShortsCheck = { scriptFound: boolean; scriptDir?: string | null; resolve?: string | null; style?: string | null; python?: string | null; problem?: string | null };
-export type ShortsRunOptions = { clips: string[]; noCaptions?: boolean; noReframe?: boolean; noRender?: boolean; language?: string; layout?: "auto" | "follow" | "wide" };
+export type ShortsCheck = { scriptFound: boolean; scriptDir?: string | null; resolve?: string | null; style?: string | null; python?: string | null; pillow?: boolean; problem?: string | null };
+export type CaptionStyle = { id: string; name: string; description?: string | null; kind: "group" | "house" | "preset" };
+export type ShortsRunOptions = { clips: string[]; noCaptions?: boolean; noReframe?: boolean; noRender?: boolean; language?: string; layout?: "auto" | "follow" | "wide"; captionStyle?: string };
 export type ShortClip = { source: string; name?: string | null; status: string; output?: string | null; srt?: string | null; error?: string | null; reframe?: string | null };
 export type ShortsReport = { outDir: string; exitCode?: number | null; clips: ShortClip[] };

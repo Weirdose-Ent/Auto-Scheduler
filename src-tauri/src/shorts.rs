@@ -41,7 +41,21 @@ pub struct ShortsCheck {
     pub resolve: Option<String>,
     pub style: Option<String>,
     pub python: Option<String>,
+    /// Pillow draws the overlay caption styles; without it they fall back to plain Text+.
+    #[serde(default)]
+    pub pillow: bool,
     pub problem: Option<String>,
+}
+
+/// One caption look the user can pick in Make shorts.
+#[derive(Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CaptionStyle {
+    /// "group" (the group's own style), "default" (house style) or "presets/<name>".
+    pub id: String,
+    pub name: String,
+    pub description: Option<String>,
+    pub kind: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -59,6 +73,9 @@ pub struct RunOptions {
     /// follow | wide | auto (wide = whole shot over a blurred copy, for 2+ people)
     #[serde(default)]
     pub layout: Option<String>,
+    /// A CaptionStyle id; left out = the group's own style, else the house style.
+    #[serde(default)]
+    pub caption_style: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
@@ -98,6 +115,64 @@ pub fn style_for(script_dir: &Path, group_name: &str) -> Option<PathBuf> {
         .find(|p| p.is_file())
 }
 
+/// The group's own style file, if it has one (styles/<group name>.json).
+fn group_style(script_dir: &Path, group_name: &str) -> Option<PathBuf> {
+    let p = script_dir.join("styles").join(format!("{}.json", groups::slug(group_name)));
+    p.is_file().then_some(p)
+}
+
+/// The style file for a picked id. Ids are checked so a run can only point
+/// inside the styles folder.
+pub fn style_by_id(script_dir: &Path, group_name: &str, id: Option<&str>) -> Option<PathBuf> {
+    let styles = script_dir.join("styles");
+    let picked = match id {
+        None | Some("") | Some("group") => None,
+        Some("default") => Some(styles.join("default.json")),
+        Some(other) => other
+            .strip_prefix("presets/")
+            .filter(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+            .map(|n| styles.join("presets").join(format!("{n}.json"))),
+    };
+    picked.filter(|p| p.is_file()).or_else(|| style_for(script_dir, group_name))
+}
+
+fn read_style(path: &Path) -> Option<(String, Option<String>)> {
+    let v: Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+    let name = v.get("name").and_then(Value::as_str)?.to_string();
+    let description = v.get("description").and_then(Value::as_str).map(str::to_string);
+    Some((name, description))
+}
+
+/// The group's own style (if any), the house style, then the built-in presets.
+pub fn caption_styles_in(script_dir: &Path, group_name: &str) -> Vec<CaptionStyle> {
+    let mut out = Vec::new();
+    if let Some(p) = group_style(script_dir, group_name) {
+        if let Some((name, description)) = read_style(&p) {
+            out.push(CaptionStyle {
+                id: "group".into(),
+                name,
+                description: description.or_else(|| Some(format!("{group_name}'s own style, taken from past shorts."))),
+                kind: "group".into(),
+            });
+        }
+    }
+    let house = script_dir.join("styles").join("default.json");
+    if let Some((name, description)) = read_style(&house) {
+        out.push(CaptionStyle { id: "default".into(), name, description, kind: "house".into() });
+    }
+    let mut presets: Vec<PathBuf> = std::fs::read_dir(script_dir.join("styles").join("presets"))
+        .map(|rd| rd.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.extension().is_some_and(|x| x == "json")).collect())
+        .unwrap_or_default();
+    presets.sort();
+    for p in presets {
+        let Some(stem) = p.file_stem().and_then(|s| s.to_str()).map(str::to_string) else { continue };
+        if let Some((name, description)) = read_style(&p) {
+            out.push(CaptionStyle { id: format!("presets/{stem}"), name, description, kind: "preset".into() });
+        }
+    }
+    out
+}
+
 /// `py -3` on Windows, `python3` elsewhere.
 fn python() -> (String, Vec<String>) {
     if cfg!(windows) {
@@ -112,6 +187,16 @@ fn python_version() -> Option<String> {
     let out = std::process::Command::new(exe).args(pre).arg("--version").output().ok()?;
     let v = String::from_utf8_lossy(if out.stdout.is_empty() { &out.stderr } else { &out.stdout }).trim().to_string();
     out.status.success().then_some(v)
+}
+
+fn pillow_installed() -> bool {
+    let (exe, pre) = python();
+    std::process::Command::new(exe)
+        .args(pre)
+        .args(["-c", "import PIL"])
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false)
 }
 
 pub fn parse_report(v: &Value) -> Vec<ShortClip> {
@@ -166,7 +251,11 @@ fn find_resolve() -> Option<String> {
 pub async fn check_shorts(app: AppHandle, state: State<'_, AppState>, group_id: String) -> Result<ShortsCheck, String> {
     let group = state.store.get(&group_id)?;
     // Starting Python can take a second on Windows: keep it off the UI thread.
-    let (python, resolve) = tokio::task::spawn_blocking(|| (python_version(), find_resolve()))
+    let (python, resolve, pillow) = tokio::task::spawn_blocking(|| {
+        let py = python_version();
+        let pillow = py.is_some() && pillow_installed();
+        (py, find_resolve(), pillow)
+    })
         .await
         .map_err(|e| e.to_string())?;
     let Some(dir) = script_dir(&app, &load(&state)) else {
@@ -176,6 +265,7 @@ pub async fn check_shorts(app: AppHandle, state: State<'_, AppState>, group_id: 
             resolve,
             style: None,
             python,
+            pillow,
             problem: Some("Choose the shorts script folder first.".into()),
         });
     };
@@ -188,7 +278,40 @@ pub async fn check_shorts(app: AppHandle, state: State<'_, AppState>, group_id: 
     } else {
         None
     };
-    Ok(ShortsCheck { script_found, script_dir: Some(dir.display().to_string()), resolve, style, python, problem })
+    Ok(ShortsCheck { script_found, script_dir: Some(dir.display().to_string()), resolve, style, python, pillow, problem })
+}
+
+#[tauri::command(async)]
+pub fn caption_styles(app: AppHandle, state: State<AppState>, group_id: String) -> Result<Vec<CaptionStyle>, String> {
+    let group = state.store.get(&group_id)?;
+    let dir = script_dir(&app, &load(&state)).ok_or("Choose the shorts script folder first.")?;
+    Ok(caption_styles_in(&dir, &group.name))
+}
+
+/// Installs Pillow for this user (`py -3 -m pip install --user pillow`), so the
+/// overlay caption styles can be drawn. Returns pip's last lines on failure.
+#[tauri::command]
+pub async fn install_pillow() -> Result<(), String> {
+    tokio::task::spawn_blocking(|| {
+        let (exe, pre) = python();
+        let mut cmd = std::process::Command::new(exe);
+        cmd.args(pre).args(["-m", "pip", "install", "--user", "--upgrade", "pillow"]);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000);
+        }
+        let out = cmd.output().map_err(|e| format!("Couldn't start Python: {e}"))?;
+        if out.status.success() && pillow_installed() {
+            Ok(())
+        } else {
+            let text = String::from_utf8_lossy(&out.stderr);
+            let tail: Vec<&str> = text.lines().rev().take(3).collect();
+            Err(format!("Pillow didn't install. {}", tail.into_iter().rev().collect::<Vec<_>>().join(" ")))
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -228,7 +351,7 @@ pub async fn run_shorts(app: AppHandle, state: State<'_, AppState>, group_id: St
     args.push(script.display().to_string());
     args.push("--out".into());
     args.push(out.display().to_string());
-    if let Some(style) = style_for(&dir, &group.name) {
+    if let Some(style) = style_by_id(&dir, &group.name, options.caption_style.as_deref()) {
         args.push("--style".into());
         args.push(style.display().to_string());
     }
@@ -298,5 +421,31 @@ mod tests {
         assert!(style_for(dir.path(), "Tiahana").unwrap().ends_with("default.json"));
         std::fs::write(dir.path().join("styles/tiahana.json"), "{}").unwrap();
         assert!(style_for(dir.path(), "Tiahana").unwrap().ends_with("tiahana.json"));
+    }
+
+    #[test]
+    fn picking_caption_styles() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        std::fs::create_dir_all(d.join("styles/presets")).unwrap();
+        std::fs::write(d.join("styles/default.json"), r#"{"name":"House","description":"Ours"}"#).unwrap();
+        std::fs::write(d.join("styles/presets/karaoke.json"), r#"{"name":"Karaoke"}"#).unwrap();
+        std::fs::write(d.join("styles/presets/broken.json"), "not json").unwrap();
+
+        let list = caption_styles_in(d, "Abel");
+        let ids: Vec<&str> = list.iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(ids, ["default", "presets/karaoke"]);
+
+        std::fs::write(d.join("styles/abel.json"), r#"{"name":"Abel"}"#).unwrap();
+        let list = caption_styles_in(d, "Abel");
+        assert_eq!(list[0].id, "group");
+        assert_eq!(list[0].kind, "group");
+
+        assert!(style_by_id(d, "Abel", Some("presets/karaoke")).unwrap().ends_with("karaoke.json"));
+        assert!(style_by_id(d, "Abel", Some("default")).unwrap().ends_with("default.json"));
+        assert!(style_by_id(d, "Abel", None).unwrap().ends_with("abel.json"));
+        // Unknown or unsafe ids fall back to the group's style.
+        assert!(style_by_id(d, "Abel", Some("presets/../../secret")).unwrap().ends_with("abel.json"));
+        assert!(style_by_id(d, "Abel", Some("presets/missing")).unwrap().ends_with("abel.json"));
     }
 }

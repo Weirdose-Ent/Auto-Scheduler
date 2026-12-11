@@ -527,3 +527,17 @@ details.team-only[open] { background: var(--surface); border-radius: var(--radiu
 .calendar-link .phone-steps { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 6px; color: var(--muted); }
 .calendar-link details input { width: 100%; margin-bottom: 8px; }
 .calendar-link > .link { justify-self: start; }
+
+/* Caption style picker (Make shorts) */
+.style-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 12px; margin-top: 10px; }
+.style-tile {
+  display: flex; flex-direction: column; gap: 6px; padding: 6px; border-radius: var(--radius);
+  background: var(--surface); border: 2px solid transparent; box-shadow: var(--shadow); text-align: left;
+}
+.style-tile img, .style-tile-blank { width: 100%; aspect-ratio: 9 / 16; object-fit: cover; border-radius: 10px; display: block; }
+.style-tile-blank { display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-ink); font-size: 28px; font-weight: 700; }
+.style-tile-name { font-size: 12.5px; font-weight: 600; padding: 0 2px 2px; }
+.style-tile-name small { font-weight: 400; color: var(--muted); }
+.style-tile.on { border-color: var(--accent); }
+.style-tile:hover:not(:disabled) { box-shadow: var(--shadow-lg); }
+.row-between { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }

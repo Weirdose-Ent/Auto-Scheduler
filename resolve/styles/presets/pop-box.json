@@ -1,0 +1,46 @@
+{
+  "name": "Pop box",
+  "description": "Three words in heavy type; the word being said sits on a bright rounded box.",
+  "group": null,
+  "mode": "overlay",
+  "remove_punctuation": true,
+  "min_frames": 6,
+  "layout": "lines",
+  "words_per_caption": 3,
+  "max_chars": 20,
+  "case": "as-is",
+  "font": "ArchivoBlack-Regular.ttf",
+  "size": 84,
+  "color": "#FFFFFF",
+  "stroke": {
+    "color": "#000000",
+    "width": 6
+  },
+  "shadow": {
+    "opacity": 0.45,
+    "offset": [
+      0,
+      6
+    ],
+    "blur": 8
+  },
+  "highlight": {
+    "mode": "box",
+    "color": "#4F46E5",
+    "text_color": "#FFFFFF",
+    "radius": 18,
+    "pad": [
+      16,
+      12
+    ]
+  },
+  "anchor": [
+    0.5,
+    0.68
+  ],
+  "max_width": 0.8,
+  "max_lines": 2,
+  "line_spacing": 1.15,
+  "fallback_font": "Archivo Black",
+  "fallback_font_style": "Regular"
+}

@@ -157,6 +157,8 @@ pub fn run() {
             shorts::save_shorts_settings,
             shorts::check_shorts,
             shorts::run_shorts,
+            shorts::caption_styles,
+            shorts::install_pillow,
             policy::policy_status,
             invite::create_invite,
             invite::accept_invite,

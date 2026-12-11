@@ -61,6 +61,45 @@ presets), `--no-render` (stop so you can check the timeline in Resolve first),
 | Styled captions | Each subtitle block is split into words (time shared by word length) and grouped by `words_per_caption`. One Text+ per caption is made on a helper timeline, then cut into the short on a new video track with `MediaPool.AppendToTimeline` (the API can't trim titles directly) |
 | Render | `LoadRenderPreset` or H.264 MP4, `SetRenderSettings`, `AddRenderJob`, `StartRendering` |
 
+## Caption looks to pick from
+
+Make shorts shows a grid of caption looks with a preview of each. The pick is remembered
+per group on each computer. From the command line pass the file: `--style styles/presets/karaoke.json`.
+
+| Look | File | What it does |
+|---|---|---|
+| House | `styles/default.json` | One word at a time in a brush script, white with a green outline, low in the frame (from past shorts) |
+| Classic highlight | `presets/classic-highlight.json` | Bold capitals, 3 words, bottom centre; the spoken word turns yellow and grows |
+| Left block | `presets/left-block.json` | Lines stacked down the left over a dark fade, a different font per line |
+| Karaoke | `presets/karaoke.json` | A short sentence on a dark card; spoken words light up, the rest are dimmed |
+| Pop box | `presets/pop-box.json` | Heavy type; the spoken word sits on a coloured box |
+| Big punch | `presets/big-punch.json` | One huge tilted word at a time, colours swapping |
+| Editorial | `presets/editorial.json` | Serif italic, sentence case with punctuation, soft shadow |
+| Label | `presets/label.json` | Lower-case typewriter text on white tags; spoken word in red |
+| Marker | `presets/marker.json` | Hand-drawn marker capitals, tilted; spoken word in pink |
+
+These are **overlay** styles (`"mode": "overlay"`): `caption_render.py` draws each caption
+step as a transparent 1080×1920 PNG with Pillow and the fonts in `fonts/`, and the script lays
+the stills on a new video track. That's what makes per-word highlights and mixed fonts possible,
+which Text+ can't do from a script. Highlight looks get one image per word, the others one per
+phrase. The images are kept in `caption images/` in the output folder.
+
+- Needs Pillow: `py -3 -m pip install pillow` (Make shorts offers an **Install it** button).
+  Without it, an overlay style falls back to plain Text+ in its colours.
+- Text is kept inside the area no app covers on a 1080×1920 frame: x 60–900, y 250–1420
+  (TikTok, Reels, Shorts and Facebook put buttons on the right and text at the top and bottom).
+- Fonts are free to use and ship with the app: Anton, Archivo Black, Bebas Neue, Instrument
+  Serif, Kaushan Script, Montserrat, Playfair Display, Space Mono (SIL Open Font License) and
+  Permanent Marker (Apache 2.0). Licences are in `fonts/licenses/`.
+- Overlay fields: `layout` (`lines` or `left_block`), `words_per_caption`, `max_chars`, `case`
+  (`as-is`, `upper`, `lower`, `title`), `font` (file in `fonts/`), `size` (px), `color`,
+  `stroke` {`color`, `width`}, `shadow` {`opacity`, `offset`, `blur`}, `box` (card behind the
+  phrase, or `per_line`), `highlight` {`mode`: `color` | `box` | `karaoke` | `none`, `color`,
+  `scale`, `upcoming_opacity`}, `anchor` [x, y] (0–1 from top left), `max_width`, `max_lines`,
+  `rotate`, `rotate_alternate`, `colors_cycle`. `left_block` adds `lines` (font per line),
+  `words_per_line`, `panel` and `accent_bar`.
+- `python3 make_previews.py --out ../src/assets/captions` redraws the previews the app shows.
+
 ## Caption styles (data from past shorts)
 
 A style is a JSON file per **group**. Styles never mix groups, the same rule as the rest

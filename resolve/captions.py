@@ -155,3 +155,76 @@ def frames_to_timecode(frame: int, fps: float) -> str:
     m, s = divmod(s, 60)
     h, m = divmod(m, 60)
     return f"{h:02d}:{m:02d}:{s:02d}:{f:02d}"
+
+
+def build_phrases(
+    blocks: list[tuple[str, int, int]],
+    words_per_caption: int = 3,
+    case: str = "as-is",
+    remove_punctuation: bool = False,
+    min_frames: int = 1,
+    max_chars: int = 0,
+) -> list[list[Caption]]:
+    """Like build_captions, but keeps each word's own timing inside its phrase.
+
+    Used by the overlay styles, which highlight the word being said. A phrase
+    holds up to `words_per_caption` words and, with `max_chars`, at most that
+    many characters. Phrases break at pauses and after a sentence ends. Within a
+    phrase each word lasts until the next one starts, so the phrase never flickers.
+    """
+    words: list[Caption] = []
+    for text, start, end in sorted(blocks, key=lambda b: b[1]):
+        words.extend(split_block(text, start, end))
+
+    n = max(1, int(words_per_caption))
+    phrases: list[list[Caption]] = []
+    current: list[Caption] = []
+
+    def chars(ws: list[Caption]) -> int:
+        return sum(len(w.text) for w in ws) + max(0, len(ws) - 1)
+
+    for w in words:
+        if current:
+            prev = current[-1]
+            breaks = (
+                len(current) >= n
+                or w.start - prev.end > 0
+                or prev.text.rstrip("\"')]").endswith(SENTENCE_END)
+                or (max_chars and chars(current + [w]) > max_chars)
+            )
+            if breaks:
+                phrases.append(current)
+                current = []
+        current.append(w)
+    if current:
+        phrases.append(current)
+
+    out: list[list[Caption]] = []
+    for ph in phrases:
+        styled: list[Caption] = []
+        for w in ph:
+            text = strip_punct(w.text) if remove_punctuation else w.text
+            text = apply_case(text, case)
+            if text:
+                styled.append(Caption(text, w.start, w.end))
+        if not styled:
+            continue
+        # Close the small gaps left by dropped words, so the phrase stays on screen.
+        for i in range(len(styled) - 1):
+            styled[i] = Caption(styled[i].text, styled[i].start, styled[i + 1].start)
+        last = styled[-1]
+        styled[-1] = Caption(last.text, last.start, max(last.end, styled[0].start + min_frames, last.start + 1))
+        out.append(styled)
+
+    # Stretching to min_frames must not run into the next phrase.
+    for i in range(len(out) - 1):
+        nxt = out[i + 1][0].start
+        last = out[i][-1]
+        if last.end > nxt:
+            out[i][-1] = Caption(last.text, last.start, max(last.start + 1, nxt))
+    return out
+
+
+def phrase_text(phrase: list[Caption]) -> Caption:
+    """One phrase as a single caption, for the .srt file."""
+    return Caption(" ".join(w.text for w in phrase), phrase[0].start, phrase[-1].end)
