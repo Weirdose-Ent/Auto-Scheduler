@@ -6,7 +6,7 @@
 
 use crate::caldav::CalDav;
 use crate::commands::AppState;
-use crate::groups::{self, Group};
+use crate::groups::{self, Group, GroupStore};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -48,11 +48,9 @@ pub fn research_saved(state: State<'_, AppState>, group_id: String) -> Result<Re
 }
 
 /// Fetches the latest feed and saves it. Keeps the old copy if the server can't be reached.
-#[tauri::command]
-pub async fn research_refresh(state: State<'_, AppState>, group_id: String) -> Result<ResearchState, String> {
-    let group = state.store.get(&group_id)?;
-    let mut st: ResearchState = state.store.read_cache(&group_id, CACHE).unwrap_or_default();
-    let Some(url) = research_url(&group) else {
+pub async fn refresh(store: &GroupStore, group: &Group) -> Result<ResearchState, String> {
+    let mut st: ResearchState = store.read_cache(&group.id, CACHE).unwrap_or_default();
+    let Some(url) = research_url(group) else {
         st.enabled = false;
         return Ok(st);
     };
@@ -75,8 +73,37 @@ pub async fn research_refresh(state: State<'_, AppState>, group_id: String) -> R
         Err(e) => st.error = Some(e),
     }
     st.checked_at = Some(Utc::now());
-    state.store.write_cache(&group_id, CACHE, &st)?;
+    store.write_cache(&group.id, CACHE, &st)?;
     Ok(st)
+}
+
+#[tauri::command]
+pub async fn research_refresh(state: State<'_, AppState>, group_id: String) -> Result<ResearchState, String> {
+    let group = state.store.get(&group_id)?;
+    refresh(&state.store, &group).await
+}
+
+/// The newest feed any group can read, for the phone site. Research isn't group
+/// data (it's the same for everyone), so the site gets one shared copy.
+pub async fn for_phone_site(store: &GroupStore) -> Option<String> {
+    let mut best: Option<Value> = None;
+    for group in store.list() {
+        let st = match refresh(store, &group).await {
+            Ok(st) => st,
+            Err(_) => store.read_cache(&group.id, CACHE).unwrap_or_default(),
+        };
+        if let Some(feed) = st.feed {
+            if best.as_ref().map_or(true, |b| newer(&feed, b)) {
+                best = Some(feed);
+            }
+        }
+    }
+    best.and_then(|v| serde_json::to_string(&v).ok())
+}
+
+fn newer(a: &Value, b: &Value) -> bool {
+    let at = |v: &Value| v.get("updated").and_then(Value::as_str).unwrap_or("").to_string();
+    at(a) > at(b)
 }
 
 #[cfg(test)]
@@ -98,5 +125,6 @@ mod tests {
     fn rejects_things_that_are_not_a_feed() {
         assert!(!valid(&serde_json::json!({"version": 2, "entries": []})));
         assert!(!valid(&serde_json::json!({"version": 1})));
+        assert!(newer(&serde_json::json!({"updated": "2026-12-12T06:50:00Z"}), &serde_json::json!({"updated": "2026-12-11T20:00:00Z"})));
     }
 }

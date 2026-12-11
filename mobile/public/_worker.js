@@ -18,6 +18,7 @@ export default {
     }
     let key = null;
     if (url.pathname === "/groups.json") key = "groups.json";
+    if (url.pathname === "/research.json") key = "research.json";
     const m = url.pathname.match(/^\/g\/([A-Za-z0-9-]+)\/snapshot\.json$/);
     if (m) key = `g/${m[1]}/snapshot.json`;
     if (key && request.method === "GET" && env.SNAPSHOTS) {
