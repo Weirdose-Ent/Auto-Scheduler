@@ -116,6 +116,7 @@ fieldset.platform { border: 1px solid var(--line); border-radius: var(--radius);
 fieldset.platform legend { font-weight: 600; padding: 0 4px; }
 .check { display: flex; gap: 6px; align-items: center; }
 .check input { width: auto; }
+.policy-gate label.tick input { width: auto; flex: none; margin: 0; }
 .field.narrow { max-width: 320px; }
 
 .tabs { margin-bottom: 14px; }
