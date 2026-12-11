@@ -5,6 +5,7 @@ mod metrics;
 mod planner;
 mod policy;
 mod postiz;
+mod publish;
 mod snapshot;
 mod reauth;
 mod reminders;
@@ -59,6 +60,7 @@ pub fn run() {
             app.manage(commands::AppState { store: groups::GroupStore::new(root) });
             metrics::start_background_refresh(app.handle().clone());
             start_calendar_sync(app.handle().clone());
+            publish::start_background_publish(app.handle().clone());
             reminders::start(app.handle().clone());
 
             // Menu bar (macOS) / system tray (Windows) icon: one click opens the app.
@@ -120,6 +122,9 @@ pub fn run() {
             commands::delete_post,
             commands::upload_media,
             commands::export_phone_site,
+            publish::phone_site_settings,
+            publish::save_phone_site_settings,
+            publish::publish_phone_site,
             commands::retry_post,
             commands::retried_posts,
             commands::account_analytics,

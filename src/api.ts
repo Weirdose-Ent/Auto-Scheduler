@@ -115,12 +115,23 @@ export type ReauthItem = {
 
 export type Cached<T> = { data: T; offline: boolean; error?: string | null };
 
+export type PhoneSiteInfo = {
+  accountId?: string | null;
+  namespaceId?: string | null;
+  hasToken: boolean;
+  status: { lastPublished?: string | null; groups: number; offline: string[]; error?: string | null };
+};
+
 export type Acceptance = { name: string; version: string; acceptedAt: string };
 export type PolicyStatus = { version: string; privacyUrl: string; termsUrl: string; accepted: boolean; last?: Acceptance | null };
 
 export const api = {
   policyStatus: () => invoke<PolicyStatus>("policy_status"),
   acceptPolicy: (name: string, version: string) => invoke<PolicyStatus>("accept_policy", { name, version }),
+  phoneSiteSettings: () => invoke<PhoneSiteInfo>("phone_site_settings"),
+  savePhoneSiteSettings: (settings: { accountId?: string; namespaceId?: string }, token?: string) =>
+    invoke<PhoneSiteInfo>("save_phone_site_settings", { settings, token }),
+  publishPhoneSite: () => invoke<PhoneSiteInfo["status"]>("publish_phone_site"),
   listGroups: () => invoke<Group[]>("list_groups"),
   getGroup: (groupId: string) => invoke<GroupWithKey>("get_group", { groupId }),
   saveGroup: (group: Group, apiKey?: string, calendarPassword?: string, metaToken?: string) =>

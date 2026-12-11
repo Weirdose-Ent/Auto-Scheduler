@@ -70,7 +70,7 @@ pub struct ShortStats {
     pub published_at: String,
     pub views: Option<f64>,
     pub likes: Option<f64>,
-    /// Formula still to be decided (Requirements item 2), so always empty for now.
+    /// Provisional hook score from the analytics table, when there is enough data.
     pub hook_score: Option<f64>,
     pub url: Option<String>,
 }
@@ -96,7 +96,7 @@ pub fn analytics_from(table: Option<PostTable>, accounts: &[Integration]) -> Ana
             post_id: r.post_id,
             account_id: r.account_id,
             published_at: r.published,
-            hook_score: None,
+            hook_score: r.metrics.get("Hook score").copied(),
             url: r.url,
         })
         .collect();
@@ -159,11 +159,16 @@ pub fn write(out: &Path, snap: &Snapshot) -> Result<(), String> {
     fs::write(dir.join("snapshot.json"), json).map_err(|e| e.to_string())
 }
 
+/// groups.json's contents: the group names (with site-safe ids) for the start page.
+pub fn index_json(groups: &[GroupRef]) -> Result<String, String> {
+    let list: Vec<GroupRef> = groups.iter().map(|g| GroupRef { id: site_id(&g.id), name: g.name.clone() }).collect();
+    serde_json::to_string(&list).map_err(|e| e.to_string())
+}
+
 /// Writes <out>/groups.json: the group names the site's start page lists.
 pub fn write_index(out: &Path, groups: &[GroupRef]) -> Result<(), String> {
     fs::create_dir_all(out).map_err(|e| e.to_string())?;
-    let list: Vec<GroupRef> = groups.iter().map(|g| GroupRef { id: site_id(&g.id), name: g.name.clone() }).collect();
-    let json = serde_json::to_string(&list).map_err(|e| e.to_string())?;
+    let json = index_json(groups)?;
     fs::write(out.join("groups.json"), json).map_err(|e| e.to_string())
 }
 
