@@ -34,6 +34,11 @@
       "icons/icon.ico"
     ],
     "category": "Productivity",
+    "resources": {
+      "../resolve/*.py": "resolve/",
+      "../resolve/README.md": "resolve/README.md",
+      "../resolve/styles/*.json": "resolve/styles/"
+    },
     "macOS": {
       "minimumSystemVersion": "11.0"
     }

@@ -121,6 +121,13 @@ export default function PostsTable({ group, days }: { group: Group; days: number
           <p>Posts published through Postiz in the last {days} days show here after a refresh.</p>
         </div>
       ) : (
+        <>
+        {!table!.labels.includes("Hook score") && (
+          <p className="note">
+            Hook score: not enough data yet. It needs skip-rate numbers for at least 5 shorts on an account (add a Meta token in
+            Settings for Instagram).
+          </p>
+        )}
         <div className="table-wrap">
           <table className="data">
             <thead>
@@ -162,6 +169,7 @@ export default function PostsTable({ group, days }: { group: Group; days: number
             </tbody>
           </table>
         </div>
+        </>
       )}
       {rows.length > 0 && (
         <div className="best-times">

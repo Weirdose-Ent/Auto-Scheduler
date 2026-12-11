@@ -9,7 +9,7 @@ export type Group = {
   calendarUser?: string | null;
   calendarPrefix?: string | null;
 };
-export type GroupWithKey = Group & { hasApiKey: boolean; hasCalendarPassword: boolean };
+export type GroupWithKey = Group & { hasApiKey: boolean; hasCalendarPassword: boolean; hasMetaToken: boolean };
 export type SyncStatus = { enabled: boolean; lastSync?: string | null; error?: string | null };
 
 export type Account = {
@@ -122,15 +122,20 @@ export type PhoneSiteInfo = {
   status: { lastPublished?: string | null; groups: number; offline: string[]; error?: string | null };
 };
 
+export type Acceptance = { name: string; version: string; acceptedAt: string };
+export type PolicyStatus = { version: string; privacyUrl: string; termsUrl: string; accepted: boolean; last?: Acceptance | null };
+
 export const api = {
+  policyStatus: () => invoke<PolicyStatus>("policy_status"),
+  acceptPolicy: (name: string, version: string) => invoke<PolicyStatus>("accept_policy", { name, version }),
   phoneSiteSettings: () => invoke<PhoneSiteInfo>("phone_site_settings"),
   savePhoneSiteSettings: (settings: { accountId?: string; namespaceId?: string }, token?: string) =>
     invoke<PhoneSiteInfo>("save_phone_site_settings", { settings, token }),
   publishPhoneSite: () => invoke<PhoneSiteInfo["status"]>("publish_phone_site"),
   listGroups: () => invoke<Group[]>("list_groups"),
   getGroup: (groupId: string) => invoke<GroupWithKey>("get_group", { groupId }),
-  saveGroup: (group: Group, apiKey?: string, calendarPassword?: string) =>
-    invoke<Group>("save_group", { group, apiKey, calendarPassword }),
+  saveGroup: (group: Group, apiKey?: string, calendarPassword?: string, metaToken?: string) =>
+    invoke<Group>("save_group", { group, apiKey, calendarPassword, metaToken }),
   syncPlanner: (groupId: string) => invoke<SyncStatus>("sync_planner", { groupId }),
   shortsSettings: () => invoke<ShortsSettings>("shorts_settings"),
   saveShortsSettings: (settings: ShortsSettings) => invoke<ShortsSettings>("save_shorts_settings", { settings }),
@@ -195,7 +200,7 @@ export const STEP_ACTIONS: { id: string; label: string }[] = [
 export const KIND_LABEL: Record<TimelineKind, string> = { event: "Event", campaign: "Campaign", date: "Important date" };
 
 export type ShortsSettings = { scriptDir?: string | null; outDir?: string | null };
-export type ShortsCheck = { scriptFound: boolean; style?: string | null; python?: string | null; problem?: string | null };
+export type ShortsCheck = { scriptFound: boolean; scriptDir?: string | null; resolve?: string | null; style?: string | null; python?: string | null; problem?: string | null };
 export type ShortsRunOptions = { clips: string[]; noCaptions?: boolean; noReframe?: boolean; noRender?: boolean; language?: string; layout?: "auto" | "follow" | "wide" };
 export type ShortClip = { source: string; name?: string | null; status: string; output?: string | null; srt?: string | null; error?: string | null; reframe?: string | null };
 export type ShortsReport = { outDir: string; exitCode?: number | null; clips: ShortClip[] };

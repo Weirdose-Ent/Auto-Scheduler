@@ -3,11 +3,13 @@ mod commands;
 mod groups;
 mod metrics;
 mod planner;
+mod policy;
 mod postiz;
 mod publish;
 mod snapshot;
 mod reauth;
 mod reminders;
+mod retention;
 mod shorts;
 
 use tauri::menu::{Menu, MenuItem};
@@ -145,6 +147,8 @@ pub fn run() {
             shorts::save_shorts_settings,
             shorts::check_shorts,
             shorts::run_shorts,
+            policy::policy_status,
+            policy::accept_policy,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
