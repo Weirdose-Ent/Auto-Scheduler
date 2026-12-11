@@ -95,6 +95,19 @@ pub fn save_post(db: &Connection, post_id: &str, reply: &Value, now: DateTime<Ut
     Ok(())
 }
 
+/// Saves already-worked-out numbers for a post (e.g. skip rate from a platform API).
+pub fn save_values(db: &Connection, post_id: &str, values: &BTreeMap<String, f64>, now: DateTime<Utc>) -> Result<(), String> {
+    for (label, v) in values {
+        db.execute(
+            "INSERT INTO post_metrics VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(post_id, label) DO UPDATE SET value = excluded.value, fetched_at = excluded.fetched_at",
+            params![post_id, label, v, now.to_rfc3339()],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 fn set_meta(db: &Connection, key: &str, value: &str) -> Result<(), String> {
     db.execute("INSERT OR REPLACE INTO meta VALUES (?1, ?2)", params![key, value]).map_err(|e| e.to_string())?;
     Ok(())
@@ -144,6 +157,14 @@ pub async fn refresh_group(store: &GroupStore, group: &Group, client: &PostizCli
             Err(e) => problems.push(format!("post {}: {e}", p.id)),
         }
     }
+    // Skip rate straight from Instagram, when the group has a Meta token.
+    let mut retention = vec![];
+    if let Some(token) = groups::get_meta_token(&group.id) {
+        let live: Vec<Post> = posts.iter().filter(|p| !lapsed.contains(&p.integration.id)).cloned().collect();
+        let (found, issues) = crate::retention::instagram(&token, &live).await;
+        retention = found;
+        problems.extend(issues);
+    }
     // Keep a copy of the published posts so the table works offline.
     let mut known: Vec<Post> = store.read_cache(&group.id, "published.json").unwrap_or_default();
     for p in posts.into_iter().filter(|p| p.state == "PUBLISHED") {
@@ -158,6 +179,9 @@ pub async fn refresh_group(store: &GroupStore, group: &Group, client: &PostizCli
     }
     for (id, v) in &post_replies {
         save_post(&db, id, v, now)?;
+    }
+    for (id, values) in &retention {
+        save_values(&db, id, values, now)?;
     }
     set_meta(&db, "refreshed_at", &now.to_rfc3339())?;
     Ok(RefreshResult { refreshed_at: now.to_rfc3339(), accounts: account_replies.len(), posts: post_replies.len(), problems })
@@ -221,6 +245,15 @@ pub fn post_table(store: &GroupStore, group_id: &str, days: i64) -> Result<PostT
         });
     }
     rows.sort_by(|a, b| b.published.cmp(&a.published));
+    {
+        let mut scored: Vec<(String, &mut BTreeMap<String, f64>)> =
+            rows.iter_mut().map(|r| (r.account_id.clone(), &mut r.metrics)).collect();
+        crate::retention::add_hook_scores(&mut scored);
+    }
+    labels.remove(crate::retention::HOOK_SCORE);
+    if rows.iter().any(|r| r.metrics.contains_key(crate::retention::HOOK_SCORE)) {
+        labels.insert(crate::retention::HOOK_SCORE.to_string());
+    }
     Ok(PostTable { refreshed_at: get_meta(&db, "refreshed_at"), labels: labels.into_iter().collect(), rows })
 }
 

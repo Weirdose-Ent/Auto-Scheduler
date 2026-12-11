@@ -38,6 +38,7 @@ pub struct GroupWithKey {
     pub group: Group,
     pub has_api_key: bool,
     pub has_calendar_password: bool,
+    pub has_meta_token: bool,
 }
 
 #[tauri::command]
@@ -46,6 +47,7 @@ pub fn get_group(state: State<AppState>, group_id: String) -> Result<GroupWithKe
     Ok(GroupWithKey {
         has_api_key: groups::get_api_key(&group_id).is_ok(),
         has_calendar_password: groups::get_calendar_password(&group_id).is_ok(),
+        has_meta_token: groups::get_meta_token(&group_id).is_some(),
         group,
     })
 }
@@ -56,6 +58,7 @@ pub fn save_group(
     group: Group,
     api_key: Option<String>,
     calendar_password: Option<String>,
+    meta_token: Option<String>,
 ) -> Result<Group, String> {
     let saved = state.store.save(group)?;
     if let Some(k) = api_key.filter(|k| !k.trim().is_empty()) {
@@ -63,6 +66,9 @@ pub fn save_group(
     }
     if let Some(p) = calendar_password.filter(|p| !p.is_empty()) {
         groups::set_calendar_password(&saved.id, &p)?;
+    }
+    if let Some(t) = meta_token.filter(|t| !t.trim().is_empty()) {
+        groups::set_meta_token(&saved.id, &t)?;
     }
     Ok(saved)
 }

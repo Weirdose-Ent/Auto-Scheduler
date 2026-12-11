@@ -7,6 +7,7 @@ mod postiz;
 mod snapshot;
 mod reauth;
 mod reminders;
+mod retention;
 mod shorts;
 
 use tauri::menu::{Menu, MenuItem};
