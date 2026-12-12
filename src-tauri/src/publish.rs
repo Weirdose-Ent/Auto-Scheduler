@@ -136,6 +136,10 @@ pub async fn publish(state: &AppState) -> Result<Option<PublishStatus>, String> 
             }
         }
         write(state, FEEDS, &feeds)?;
+        // Research Technologies: one shared copy, read from the team calendar server.
+        if let Some(json) = crate::research::for_phone_site(&state.store).await {
+            put(&http, &format!("{base}/research.json"), &tok, json).await?;
+        }
         let index: Vec<_> = snaps.iter().map(|s| s.group.clone()).collect();
         put(&http, &format!("{base}/groups.json"), &tok, snapshot::index_json(&index)?).await
     }
