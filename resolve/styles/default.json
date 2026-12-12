@@ -29,6 +29,6 @@
   ],
   "max_width": 0.8,
   "max_lines": 1,
-  "fallback_font": "Kaushan Script",
-  "fallback_font_style": "Regular"
+  "fallback_font": "Poppins",
+  "fallback_font_style": "Bold"
 }

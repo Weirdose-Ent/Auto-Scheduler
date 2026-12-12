@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { api, CaptionStyle, Group, ShortsCheck, ShortsReport, ShortsSettings } from "../api";
+import CaptionStyleEditor from "./CaptionStyleEditor";
 
 /** Preview images of the built-in caption styles, made by resolve/make_previews.py. */
 const PREVIEWS: Record<string, string> = Object.fromEntries(
@@ -11,7 +12,7 @@ const PREVIEWS: Record<string, string> = Object.fromEntries(
     url as string,
   ]),
 );
-const previewFor = (s: CaptionStyle) => (s.kind === "group" ? undefined : PREVIEWS[s.id.replace(/^presets\//, "")]);
+const previewFor = (s: CaptionStyle) => s.preview ?? (s.kind === "group" || s.kind === "custom" ? undefined : PREVIEWS[s.id.replace(/^presets\//, "")]);
 
 const LANGS = [
   ["en", "English"],
@@ -195,21 +196,52 @@ export function ShortsSetup({ group }: { group: Group | null }) {
 }
 
 /** A grid of caption looks with a preview of each; the pick is remembered per group. */
+/** Previews drawn on this computer, for looks that use its own fonts. Kept while the app runs. */
+const livePreviews: Record<string, Promise<string | null>> = {};
+
+function useLivePreviews(groupId: string, styles: CaptionStyle[]) {
+  const [images, setImages] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      for (const s of styles) {
+        if (previewFor(s)) continue;
+        const key = `${groupId}:${s.id}`;
+        livePreviews[key] ??= api
+          .captionStyleJson(groupId, s.id)
+          .then((json) => api.previewCaptionStyle(json))
+          .then((p) => p.image)
+          .catch(() => null);
+        const img = await livePreviews[key];
+        if (!live) return;
+        if (img) setImages((m) => ({ ...m, [s.id]: img }));
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [groupId, styles]);
+  return images;
+}
+
 function CaptionStylePicker({
+  groupId,
   styles,
   value,
   onChange,
   disabled,
 }: {
+  groupId: string;
   styles: CaptionStyle[];
   value: string;
   onChange: (id: string) => void;
   disabled?: boolean;
 }) {
+  const live = useLivePreviews(groupId, styles);
   return (
     <div className="style-grid" role="radiogroup" aria-label="Caption style">
       {styles.map((s) => {
-        const img = previewFor(s);
+        const img = previewFor(s) ?? live[s.id];
         const on = s.id === value;
         return (
           <button
@@ -227,6 +259,7 @@ function CaptionStylePicker({
               {s.name}
               {s.kind === "group" && <small> · group's own</small>}
               {s.kind === "house" && <small> · house</small>}
+              {s.kind === "custom" && <small> · yours</small>}
             </span>
           </button>
         );
@@ -252,6 +285,7 @@ export default function Shorts({
   const [styles, setStyles] = useState<CaptionStyle[]>([]);
   const [styleId, setStyleId] = useState(shortsPrefs.captionStyle(group.id));
   const [installing, setInstalling] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [layout, setLayout] = useState<"auto" | "follow" | "wide" | "centre">("auto");
   const [running, setRunning] = useState(false);
   const [log, setLog] = useState<string[]>([]);
@@ -450,9 +484,13 @@ export default function Shorts({
         <div className="panel">
           <div className="row-between">
             <h2>Caption style</h2>
-            {chosen && <span className="muted">{chosen.description}</span>}
+            <button onClick={() => setEditing(true)} disabled={running || !chosen || editing}>
+              Customise this style…
+            </button>
           </div>
+          {chosen && <p className="muted">{chosen.description}</p>}
           <CaptionStylePicker
+            groupId={group.id}
             styles={styles}
             value={chosen?.id ?? ""}
             disabled={running}
@@ -470,6 +508,26 @@ export default function Shorts({
             </div>
           )}
         </div>
+      )}
+
+      {captions && editing && chosen && (
+        <CaptionStyleEditor
+          key={chosen.id}
+          group={group}
+          from={chosen}
+          onClose={() => setEditing(false)}
+          onSaved={(saved) => {
+            setStyles((all) => [saved, ...all.filter((x) => x.id !== saved.id)]);
+            setStyleId(saved.id);
+            shortsPrefs.setCaptionStyle(group.id, saved.id);
+            setEditing(false);
+          }}
+          onDeleted={(id) => {
+            setStyles((all) => all.filter((x) => x.id !== id));
+            setStyleId("");
+            setEditing(false);
+          }}
+        />
       )}
 
       {report && (

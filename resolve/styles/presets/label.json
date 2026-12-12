@@ -41,6 +41,6 @@
   "max_width": 0.78,
   "max_lines": 2,
   "line_spacing": 1.35,
-  "fallback_font": "Space Mono",
+  "fallback_font": "Poppins",
   "fallback_font_style": "Bold"
 }

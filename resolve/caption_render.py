@@ -29,15 +29,58 @@ FONTS = os.path.join(HERE, "fonts")
 # bottom 500 px (caption, music, buttons) and the right 180 px (like/share rail).
 SAFE = (60, 250, 900, 1420)
 
-_font_cache: dict[tuple[str, int], ImageFont.FreeTypeFont] = {}
+_font_cache: dict[tuple, ImageFont.FreeTypeFont] = {}
 
 
-def font(name: str, size: int) -> ImageFont.FreeTypeFont:
-    key = (name, int(size))
-    if key not in _font_cache:
-        path = name if os.path.isabs(name) else os.path.join(FONTS, name)
-        _font_cache[key] = ImageFont.truetype(path, int(size))
-    return _font_cache[key]
+def font(name: str, size: int, weight: str | None = None, fallback: str | None = None) -> ImageFont.FreeTypeFont:
+    """A font by file name in fonts/ (or full path), or by family name and weight,
+    looked up in fonts/ and the fonts installed on this computer. Falls back to
+    `fallback` (a font file or family), else Montserrat, when the family isn't on this computer."""
+    key = (name, int(size), weight, fallback)
+    if key in _font_cache:
+        return _font_cache[key]
+    path = name if os.path.isabs(name) else os.path.join(FONTS, name)
+    if os.path.isfile(path):
+        f = ImageFont.truetype(path, int(size))
+    else:
+        import font_index
+
+        e = font_index.find(name, weight)
+        if e is None and fallback:
+            f = font(fallback, size)
+            _font_cache[key] = f
+            return f
+        e = e or font_index.find("Montserrat", weight or "ExtraBold")
+        if e is None:
+            f = ImageFont.truetype(os.path.join(FONTS, "Montserrat-ExtraBold.ttf"), int(size))
+        else:
+            f = ImageFont.truetype(e["path"], int(size), index=int(e.get("index", 0)))
+            if e.get("variation"):
+                try:
+                    f.set_variation_by_name(e["variation"])
+                except (OSError, ValueError):
+                    pass
+    _font_cache[key] = f
+    return f
+
+
+def font_for(spec: dict, size: int, style: dict | None = None) -> ImageFont.FreeTypeFont:
+    """The font for a style (or one line of a left block): `font` plus optional `weight`."""
+    style = style or spec
+    name = spec.get("font") or style.get("font", "Montserrat-ExtraBold.ttf")
+    weight = spec.get("weight") if spec.get("font") else style.get("weight")
+    # A font from someone's own computer may be missing on a teammate's: use the
+    # style's stand-in (a free font that ships with the app) there.
+    fallback = spec.get("stand_in") or style.get("stand_in")
+    return font(name, size, weight, fallback)
+
+
+def font_available(name: str, weight: str | None = None) -> bool:
+    if os.path.isfile(name if os.path.isabs(name) else os.path.join(FONTS, name)):
+        return True
+    import font_index
+
+    return font_index.find(name, weight) is not None
 
 
 # --------------------------------------------------------------------------
@@ -93,17 +136,35 @@ def _lines_layout(style: dict, words: list[str], active: int | None, seq: int, s
     case = style.get("case", "as-is")
     words = [set_case(w, case) for w in words]
     base_size = int(style.get("size", 90))
-    f = font(style["font"], base_size)
+    f = font_for(style, base_size)
     tracking = float(style.get("tracking", 0))
     space = f.getlength(" ") * float(style.get("word_spacing", 1.0)) + tracking
     max_w = W * float(style.get("max_width", 0.78))
     max_lines = int(style.get("max_lines", 2))
 
+    per_row = int(style.get("words_per_line", 0) or 0)
+    if per_row > 0:
+        # Fixed words per row: shrink the text until the widest row fits.
+        rows = [list(range(i, min(i + per_row, len(words)))) for i in range(0, len(words), per_row)]
+        if len(rows) > max_lines:
+            rows = rows[: max_lines - 1] + [sum(rows[max_lines - 1:], [])]
+
+        def row_w(ix):
+            return sum(word_width(words[i], f, tracking) for i in ix) + space * (len(ix) - 1)
+
+        widest = max(row_w(r) for r in rows)
+        if widest > max_w:
+            base_size = int(base_size * max_w / widest)
+            f = font_for(style, base_size)
+            space = f.getlength(" ") * float(style.get("word_spacing", 1.0)) + tracking
+    else:
+        rows = None
+
     # Very long single words shrink to fit the width.
     widest = max((word_width(w, f, tracking) for w in words), default=0)
     if widest > max_w:
         base_size = int(base_size * max_w / widest)
-        f = font(style["font"], base_size)
+        f = font_for(style, base_size)
         space = f.getlength(" ") * float(style.get("word_spacing", 1.0)) + tracking
 
     # Greedy line breaking.
@@ -117,7 +178,9 @@ def _lines_layout(style: dict, words: list[str], active: int | None, seq: int, s
         width += (space if lines[-1] else 0) + ww
         lines[-1].append(i)
 
-    if len(lines) == 2:
+    if rows is not None:
+        lines = rows
+    elif len(lines) == 2:
         # Two lines read best when they're about the same length: pick the break
         # with the narrowest longer line (top line may be the longer one).
         idx = lines[0] + lines[1]
@@ -193,7 +256,7 @@ def _lines_layout(style: dict, words: list[str], active: int | None, seq: int, s
             fill = rgba(color, float(hl.get("upcoming_opacity", 0.45)))
         if is_active and mode in ("color", "karaoke", "box"):
             if scale != 1.0:
-                wf = font(style["font"], int(base_size * scale))
+                wf = font_for(style, int(base_size * scale))
                 nw = word_width(word, wf, tracking)
                 wx = x - (nw - ww) / 2
                 ww = nw
@@ -255,12 +318,12 @@ def _left_block_layout(style: dict, words: list[str], active: int | None, seq: i
         texts = [set_case(words[i], case) for i in idxs]
         tracking = float(spec.get("tracking", 0))
         sz = int(spec.get("size", 120))
-        f = font(spec["font"], sz)
+        f = font_for(spec, sz)
         line = " ".join(texts)
         w = word_width(line, f, tracking)
         if w > max_w:
             sz = max(24, int(sz * max_w / w))
-            f = font(spec["font"], sz)
+            f = font_for(spec, sz)
         ascent, descent = f.getmetrics()
         rows.append({"idx": idxs, "texts": texts, "font": f, "spec": spec, "tracking": tracking,
                      "cap": ascent * 0.72, "descent": descent})

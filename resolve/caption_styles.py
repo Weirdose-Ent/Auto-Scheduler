@@ -22,7 +22,9 @@ def rgba(color, opacity: float = 1.0) -> tuple[int, int, int, int]:
         r, g, b = (int(round(c * 255)) for c in color[:3])
         a = 255
     else:
-        c = color.lstrip("#")
+        c = color.strip().lstrip("#")
+        if len(c) in (3, 4):  # short form, #FC0
+            c = "".join(ch * 2 for ch in c)
         r, g, b = int(c[0:2], 16), int(c[2:4], 16), int(c[4:6], 16)
         a = int(c[6:8], 16) if len(c) == 8 else 255
     return (r, g, b, int(round(a * opacity)))

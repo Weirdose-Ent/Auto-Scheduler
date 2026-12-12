@@ -1,0 +1,35 @@
+{
+  "name": "Nordic Whimsy Script",
+  "description": "From your credits and handles: Nordic Whimsy in white lower case, a few words at a time. Uses Kaushan Script where Nordic Whimsy isn't installed.",
+  "group": null,
+  "mode": "overlay",
+  "min_frames": 6,
+  "layout": "lines",
+  "words_per_caption": 3,
+  "max_chars": 20,
+  "case": "lower",
+  "remove_punctuation": true,
+  "font": "Nordic Whimsy",
+  "weight": "Regular",
+  "stand_in": "KaushanScript-Regular.ttf",
+  "size": 110,
+  "color": "#FFFFFF",
+  "shadow": {
+    "opacity": 0.55,
+    "offset": [
+      0,
+      5
+    ],
+    "blur": 10
+  },
+  "anchor": [
+    0.5,
+    0.68
+  ],
+  "max_width": 0.8,
+  "max_lines": 2,
+  "line_spacing": 1.0,
+  "fallback_font": "Nordic Whimsy",
+  "fallback_font_style": "Regular",
+  "licence_note": "Nordic Whimsy (Putracetol Studio) is a commercial font: check your licence. Not shipped with the app."
+}

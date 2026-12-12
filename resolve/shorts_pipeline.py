@@ -16,8 +16,8 @@ Turns landscape clips into captioned 1080x1920 shorts, unattended:
 Needs DaVinci Resolve Studio 19.1 or newer (Smart Reframe and the subtitle
 API are Studio features) and Python 3.8+.
 
-    python shorts_pipeline.py --style styles/tiahana.json --out D:/Shorts clip1.mp4 clip2.mp4
-    python shorts_pipeline.py --style styles/tiahana.json --out D:/Shorts --folder D:/Footage
+    python shorts_pipeline.py --style styles/presets/adelia-pop.json --out D:/Shorts clip1.mp4 clip2.mp4
+    python shorts_pipeline.py --style styles/presets/adelia-pop.json --out D:/Shorts --folder D:/Footage
 
 Run with --help for every option.
 """
@@ -434,6 +434,11 @@ class Pipeline:
         )
         if not phrases:
             return []
+        for spec in [style] + list(style.get("lines") or []):
+            fname = spec.get("font")
+            if fname and not caption_render.font_available(fname, spec.get("weight")):
+                stand_in = spec.get("stand_in") or style.get("stand_in") or "Montserrat"
+                log(f"  {fname} isn't installed on this computer; using {stand_in} instead.")
         name = tl.GetName()
         folder = os.path.join(self.args.out, "caption images", name)
         w, h = self.args.width, self.args.height

@@ -1,0 +1,39 @@
+{
+  "name": "Poppins Clean",
+  "description": "From your profile cards: Poppins SemiBold, white, no outline, a pink glow behind the word being said.",
+  "group": null,
+  "mode": "overlay",
+  "min_frames": 6,
+  "layout": "lines",
+  "words_per_caption": 3,
+  "max_chars": 20,
+  "case": "as-is",
+  "remove_punctuation": true,
+  "font": "Poppins",
+  "weight": "SemiBold",
+  "size": 88,
+  "color": "#FFFFFF",
+  "shadow": {
+    "color": "#FF2C55",
+    "opacity": 0.85,
+    "offset": [
+      0,
+      6
+    ],
+    "blur": 0
+  },
+  "highlight": {
+    "mode": "karaoke",
+    "color": "#FFFFFF",
+    "upcoming_opacity": 0.55
+  },
+  "anchor": [
+    0.5,
+    0.68
+  ],
+  "max_width": 0.8,
+  "max_lines": 2,
+  "line_spacing": 1.08,
+  "fallback_font": "Poppins",
+  "fallback_font_style": "SemiBold"
+}

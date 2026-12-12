@@ -1,0 +1,32 @@
+{
+  "name": "ADELIA Pop",
+  "description": "From your videos: ADELIA, one word at a time, white with a bright green outline, low in the frame. Uses Kaushan Script where ADELIA isn't installed.",
+  "group": null,
+  "mode": "overlay",
+  "min_frames": 6,
+  "layout": "lines",
+  "words_per_caption": 1,
+  "case": "as-is",
+  "remove_punctuation": true,
+  "font": "ADELIA",
+  "weight": "Regular",
+  "stand_in": "KaushanScript-Regular.ttf",
+  "size": 120,
+  "color": "#FFFFFF",
+  "stroke": {
+    "color": "#1AD940",
+    "width": 11
+  },
+  "shadow": {
+    "enabled": false
+  },
+  "anchor": [
+    0.5,
+    0.7
+  ],
+  "max_width": 0.8,
+  "max_lines": 1,
+  "fallback_font": "ADELIA",
+  "fallback_font_style": "Regular",
+  "licence_note": "ADELIA (Fahri Studio) has no licence in the file; often personal use only. Not shipped with the app."
+}

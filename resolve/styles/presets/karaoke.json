@@ -33,6 +33,6 @@
   "max_width": 0.74,
   "max_lines": 2,
   "line_spacing": 1.12,
-  "fallback_font": "Montserrat",
-  "fallback_font_style": "ExtraBold"
+  "fallback_font": "Poppins",
+  "fallback_font_style": "Bold"
 }

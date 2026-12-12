@@ -52,8 +52,12 @@ class StyleFileTests(unittest.TestCase):
             self.assertEqual(s["mode"], "overlay", path)
             self.assertTrue(s.get("name") and s.get("description"), path)
             for spec in [s] + s.get("lines", []):
-                if "font" in spec:
-                    self.assertTrue(os.path.isfile(os.path.join(fonts, spec["font"])), spec["font"])
+                if "font" not in spec:
+                    continue
+                # A font that ships with the app, or a computer's own font with a free stand-in that ships.
+                shipped = os.path.isfile(os.path.join(fonts, spec["font"])) or spec["font"] in ("Chivo Mono", "Poppins")
+                stand_in = spec.get("stand_in") or s.get("stand_in")
+                self.assertTrue(shipped or (stand_in and os.path.isfile(os.path.join(fonts, stand_in))), path)
 
     def test_textplus_fallback(self):
         s = caption_styles.load(STYLE_FILES[0])
@@ -79,6 +83,21 @@ class RenderTests(unittest.TestCase):
             if s.get("layout") != "left_block":
                 self.assertGreaterEqual(box[1], t - 40, path)
                 self.assertLessEqual(box[3], b + 40, path)
+
+    def test_missing_font_uses_stand_in(self):
+        s = caption_styles.load(os.path.join(caption_styles.STYLES, "presets", "mv-boli-shout.json"))
+        s = dict(s, font="No Such Font Anywhere")
+        f = caption_render.font_for(s, 100)
+        self.assertEqual(f.getname()[0], "Permanent Marker")
+
+    def test_words_per_row(self):
+        s = caption_styles.load(os.path.join(caption_styles.STYLES, "presets", "poppins-subtitle.json"))
+        img = caption_render.render_frame(s, "one two three four five six".split(), 0)
+        self.assertIsNotNone(img.getbbox())
+
+    def test_family_and_weight_from_bundled_fonts(self):
+        f = caption_render.font("Poppins", 50, "Black")
+        self.assertEqual(f.getname(), ("Poppins", "Black"))
 
     def test_one_image_per_word_for_highlight_styles(self):
         phrases = build_phrases([("one two three four", 0, 40)], words_per_caption=2)

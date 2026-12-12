@@ -27,6 +27,6 @@
   "max_width": 0.78,
   "max_lines": 2,
   "line_spacing": 1.0,
-  "fallback_font": "Instrument Serif",
-  "fallback_font_style": "Italic"
+  "fallback_font": "Poppins",
+  "fallback_font_style": "Bold"
 }

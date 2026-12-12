@@ -31,14 +31,9 @@ def style_files() -> list[str]:
 def stand_in_frame(seed: int = 7) -> Image.Image:
     W, H = 1080, 1920
     rnd = random.Random(seed)
-    img = Image.new("RGB", (W, H))
     top, bottom = (38, 52, 64), (120, 84, 58)
-    px = img.load()
-    for y in range(H):
-        t = y / H
-        c = tuple(int(top[i] + (bottom[i] - top[i]) * t) for i in range(3))
-        for x in range(W):
-            px[x, y] = c
+    ramp = Image.linear_gradient("L").resize((W, H))  # 0 at the top to 255 at the bottom
+    img = Image.composite(Image.new("RGB", (W, H), bottom), Image.new("RGB", (W, H), top), ramp)
     bokeh = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(bokeh)
     for _ in range(26):
@@ -64,6 +59,28 @@ def stand_in_frame(seed: int = 7) -> Image.Image:
     return img.convert("RGB")
 
 
+def cached_frame() -> Image.Image:
+    """The stand-in frame, kept in the temp folder so previews come back fast."""
+    import tempfile
+
+    path = os.path.join(tempfile.gettempdir(), "auto-scheduler-preview-frame-v1.jpg")
+    try:
+        return Image.open(path).convert("RGB")
+    except OSError:
+        img = stand_in_frame()
+        try:
+            img.save(path, quality=92)
+        except OSError:
+            pass
+        return img
+
+
+def sample_words(style: dict) -> list[str]:
+    n = int(style.get("words_per_caption", 3))
+    start = 4 if n <= 2 else 0  # one-word styles show a nicer word than "honestly"
+    return SAMPLE[start:start + n]
+
+
 def draw_safe_zones(img: Image.Image) -> Image.Image:
     out = img.convert("RGBA")
     layer = Image.new("RGBA", out.size, (0, 0, 0, 0))
@@ -87,17 +104,20 @@ def main() -> None:
     ap.add_argument("--width", type=int, default=360, help="Width of the saved previews.")
     args = ap.parse_args()
     os.makedirs(args.out, exist_ok=True)
-    bg = Image.open(args.background) if args.background else stand_in_frame()
+    bg = Image.open(args.background) if args.background else cached_frame()
     for path in style_files():
         style = json.load(open(path, encoding="utf-8"))
-        n = int(style.get("words_per_caption", 3))
-        start = 4 if n <= 2 else 0  # one-word styles show a nicer word than "honestly"
-        words = SAMPLE[start:start + n]
+        name = os.path.splitext(os.path.basename(path))[0]
+        if style.get("stand_in") and not args.background:
+            # Uses a font from someone's own computer: the app draws this preview
+            # on each computer instead, with the real font where it's installed.
+            print("skip (computer's own font)", name)
+            continue
+        words = sample_words(style)
         frame = cr.preview(style, bg, words, active=min(1, len(words) - 1))
         if args.safe_zones:
             frame = draw_safe_zones(frame)
         h = int(args.width * 1920 / 1080)
-        name = os.path.splitext(os.path.basename(path))[0]
         frame.convert("RGB").resize((args.width, h), Image.LANCZOS).save(
             os.path.join(args.out, f"{name}.jpg"), quality=86)
         print("preview", name)
