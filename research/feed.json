@@ -1,0 +1,196 @@
+{
+  "version": 1,
+  "updated": "2026-12-11T20:00:00Z",
+  "headline": "Christmas sounds are taking over, Instagram rewards Reels people send to friends, and showing the result first is the strongest hook right now.",
+  "entries": [
+    {
+      "id": "2026-12-11-year-recap",
+      "section": "trending",
+      "title": "\"I feel like I haven't done much this year\"",
+      "summary": "On-screen text saying you haven't done much this year, then one photo or clip for every month from January to December, set to Harry Styles' \"Coming Up Roses\".",
+      "tryThis": "Pull one clip per month from the year's shoots and releases. It's an easy way to show off everything the team did in 2026.",
+      "platforms": ["tiktok", "instagram"],
+      "added": "2026-12-11",
+      "sources": [{ "title": "Startups.co.uk: 6 social media trends for December 2026", "url": "https://startups.co.uk/news/social-media-trends-december-2026/" }]
+    },
+    {
+      "id": "2026-12-11-dear-santa",
+      "section": "trending",
+      "title": "\"Dear Santa, I'm a size…\"",
+      "summary": "Set to Mariah Carey's \"All I Want For Christmas Is You\". People finish the line with a wish instead of a clothing size, like \"front-row tickets\" or \"a fully booked January\".",
+      "tryThis": "Finish it with something fans can actually give you: \"…a sold-out show\", \"…a pre-save\", \"…you turning up on the 20th\".",
+      "platforms": ["tiktok", "instagram"],
+      "added": "2026-12-11",
+      "sources": [{ "title": "Startups.co.uk: 6 social media trends for December 2026", "url": "https://startups.co.uk/news/social-media-trends-december-2026/" }]
+    },
+    {
+      "id": "2026-12-11-deck-the-halls",
+      "section": "trending",
+      "title": "\"Deck the Halls\" club remix dance",
+      "summary": "Friends or couples in festive outfits do a short routine to DJ Izzy Duzzit's club remix of the carol, mixed with \"Blow the Whistle\".",
+      "tryThis": "Film the team doing it in the studio or backstage. Rough is fine, because the joke works better when it isn't polished.",
+      "platforms": ["instagram", "tiktok"],
+      "added": "2026-12-11",
+      "sources": [{ "title": "Startups.co.uk: 6 social media trends for December 2026", "url": "https://startups.co.uk/news/social-media-trends-december-2026/" }]
+    },
+    {
+      "id": "2026-12-11-not-buddhist",
+      "section": "trending",
+      "title": "\"But you're not Buddhist?\"",
+      "summary": "A setup where someone's claim doesn't match what they actually do, then Parker Posey's deadpan line from The White Lotus.",
+      "tryThis": "\"We're keeping it lowkey this year\", then cut to the full Christmas set-up. Self-roasts land best.",
+      "platforms": ["instagram", "tiktok"],
+      "added": "2026-12-11",
+      "sources": [{ "title": "Startups.co.uk: 6 social media trends for December 2026", "url": "https://startups.co.uk/news/social-media-trends-december-2026/" }]
+    },
+    {
+      "id": "2026-12-11-ig-sends",
+      "section": "working",
+      "title": "Instagram cares most about Reels people send to friends",
+      "summary": "Instagram's head, Adam Mosseri, named three main signals: how long people watch, likes compared with how many people saw it, and sends compared with how many people saw it. Sends are the biggest one for reaching people who don't follow you yet.",
+      "tryThis": "Before posting, ask \"who would someone send this to?\" Inside jokes, relatable moments and \"this is so you\" content get sent the most.",
+      "platforms": ["instagram"],
+      "added": "2026-12-11",
+      "sources": [{ "title": "SocialPilot: Instagram Reels algorithm, what changed", "url": "https://www.socialpilot.co/blog/instagram-reels-algorithm" }]
+    },
+    {
+      "id": "2026-12-11-ig-originality",
+      "section": "working",
+      "title": "Keep Reels under 3 minutes, and no watermarks",
+      "summary": "Reels can now be up to 20 minutes long, but Instagram only recommends ones under 3 minutes to people who don't follow you. Since April, accounts that mostly repost other people's content reach fewer non-followers, and Reels with another app's watermark get pushed down.",
+      "tryThis": "Always export clean from Resolve instead of re-uploading a TikTok download with the logo on it.",
+      "platforms": ["instagram"],
+      "added": "2026-12-11",
+      "sources": [{ "title": "SocialPilot: Instagram Reels algorithm, what changed", "url": "https://www.socialpilot.co/blog/instagram-reels-algorithm" }]
+    },
+    {
+      "id": "2026-12-11-trial-reels",
+      "section": "working",
+      "title": "Test risky ideas with Trial reels first",
+      "summary": "Trial reels show a Reel to non-followers only. If it does well you can share it to your followers, so a flop never sits on your grid.",
+      "tryThis": "Use the Trial reel switch in New post for any new format or a hook you're unsure about.",
+      "platforms": ["instagram"],
+      "added": "2026-12-11",
+      "sources": [{ "title": "SocialPilot: Instagram Reels algorithm, what changed", "url": "https://www.socialpilot.co/blog/instagram-reels-algorithm" }]
+    },
+    {
+      "id": "2026-12-11-platform-strengths",
+      "section": "working",
+      "title": "TikTok for reach, Instagram for conversation",
+      "summary": "In Metricool's study of 6 million+ short videos, TikTok got the most views per video (about 46% more than Reels). Reels got the most comments and shares. YouTube Shorts was behind on nearly everything.",
+      "tryThis": "Judge TikTok posts on views and Instagram posts on shares and comments when you look at the Analytics page.",
+      "platforms": ["tiktok", "instagram", "youtube"],
+      "added": "2026-12-11",
+      "sources": [{ "title": "Metricool: The state of short-form social media in 2026", "url": "https://metricool.com/the-state-of-short-form-social-media/" }]
+    },
+    {
+      "id": "2026-12-11-shorts-series",
+      "section": "working",
+      "title": "YouTube Shorts can now be grouped into series",
+      "summary": "Since 23 September you can organise Shorts into seasons and episodes, so viewers can binge them in order. YouTube is also adding GIF comments, which work on Shorts too.",
+      "tryThis": "Turn a run of related clips (a tour diary, a making-of) into a numbered series. Viewers who find episode 3 can go back to episode 1.",
+      "platforms": ["youtube"],
+      "added": "2026-12-11",
+      "sources": [{ "title": "9to5Google: Made on YouTube 2026", "url": "https://9to5google.com/2026/09/23/made-on-youtube-2026/" }]
+    },
+    {
+      "id": "2026-12-11-tiktok-keywords",
+      "section": "working",
+      "title": "TikTok search keywords matter more",
+      "summary": "TikTok added video keyword settings for search in May, as more people use it like a search engine. Captions that say plainly what the video is about help it turn up in search.",
+      "tryThis": "Put the artist name, the song name and what happens in the video in the first line of the caption.",
+      "platforms": ["tiktok"],
+      "added": "2026-12-11",
+      "sources": [{ "title": "TikTok new feature roundup 2026", "url": "https://ttcalculator.net/blog/tiktok-new-features-2026/" }]
+    },
+    {
+      "id": "2026-12-11-hook-result-first",
+      "section": "hooks",
+      "title": "Show the result first",
+      "summary": "Open on the finished result and explain how you got there afterwards. In OpusClip's study of 34,635 TikToks, this hook averaged about 6,000 views per clip, roughly twice the weakest type.",
+      "example": "\"This is the drop the whole crowd lost it to.\" Then cut back to how the track was made.",
+      "platforms": ["tiktok"],
+      "added": "2026-12-11",
+      "sources": [{ "title": "OpusClip: 5 TikTok hook types that go viral in 2026", "url": "https://www.opus.pro/blog/tiktok-hooks-that-go-viral-2026" }]
+    },
+    {
+      "id": "2026-12-11-hook-expert",
+      "section": "hooks",
+      "title": "\"I've done this 400 times…\"",
+      "summary": "Say why you know what you're talking about, open a question, then promise the answer. It was the most common structure in the same study.",
+      "example": "\"We've played 120 shows. This is the one mistake that ruins a set.\"",
+      "platforms": ["tiktok", "youtube"],
+      "added": "2026-12-11",
+      "sources": [{ "title": "OpusClip: 5 TikTok hook types that go viral in 2026", "url": "https://www.opus.pro/blog/tiktok-hooks-that-go-viral-2026" }]
+    },
+    {
+      "id": "2026-12-11-hook-number",
+      "section": "hooks",
+      "title": "Open with an exact number",
+      "summary": "An exact number (3,247, not \"loads\") sounds real and makes people curious.",
+      "example": "\"We sent 212 demos before one got signed. Here's what changed.\"",
+      "platforms": ["tiktok", "instagram", "youtube"],
+      "added": "2026-12-11",
+      "sources": [{ "title": "OpusClip: 5 TikTok hook types that go viral in 2026", "url": "https://www.opus.pro/blog/tiktok-hooks-that-go-viral-2026" }]
+    },
+    {
+      "id": "2026-12-11-hook-contrarian",
+      "section": "hooks",
+      "title": "\"Everyone says… It's wrong.\"",
+      "summary": "Disagree with popular advice in the very first sentence. People stay to see if you can back it up, and the comments fill up.",
+      "example": "\"Everyone says post every day. We posted twice a week and grew faster.\"",
+      "platforms": ["tiktok", "instagram"],
+      "added": "2026-12-11",
+      "sources": [{ "title": "OpusClip: 5 TikTok hook types that go viral in 2026", "url": "https://www.opus.pro/blog/tiktok-hooks-that-go-viral-2026" }]
+    },
+    {
+      "id": "2026-12-11-howto-animated-captions",
+      "section": "howto",
+      "title": "Animated captions in DaVinci Resolve 20",
+      "summary": "Make captions from the audio automatically, then animate the whole caption track in one go.",
+      "steps": [
+        "Finish the edit and open the timeline.",
+        "Choose Timeline › AI Tools › Create Subtitles from Audio. The defaults are fine.",
+        "Read through the captions and fix any wrong words or timings.",
+        "Open Effects › Titles and scroll down to Animated.",
+        "Drag one of the animated styles onto the subtitle track header. It applies to every caption.",
+        "To change the look, select a caption, open the Inspector and click Track (all captions) or Caption (just that one).",
+        "On the Deliver page, captions are burned into the video by default."
+      ],
+      "platforms": ["tiktok", "instagram", "youtube", "facebook"],
+      "added": "2026-12-11",
+      "sources": [{ "title": "Larry Jordan: Create animated captions using DaVinci Resolve 20", "url": "https://larryjordan.com/articles/create-animated-captions-using-davinci-resolve-20/" }]
+    },
+    {
+      "id": "2026-12-11-howto-speed-ramp",
+      "section": "howto",
+      "title": "Speed ramp (fast, then slow-mo on the beat)",
+      "summary": "Speed a clip up, then drop into slow motion right on the hit. It works well for dance clips, crowd shots and transitions.",
+      "steps": [
+        "Select the clip and press Ctrl+R (Cmd+R on Mac) to show the speed controls.",
+        "Move the playhead to where the speed should change, open the small arrow menu and choose Add Speed Point.",
+        "Set a different speed on each side, e.g. 200% before and 40% after.",
+        "Right-click the clip and choose Retime Curve. Click the curve icon to show the handles and drag them so the change eases in.",
+        "For smooth slow motion, set Retime Process to Optical Flow in the Inspector."
+      ],
+      "platforms": ["tiktok", "instagram", "youtube", "facebook"],
+      "added": "2026-12-11",
+      "sources": [{ "title": "Boris FX: 4 ways to change clip speed in DaVinci Resolve", "url": "https://borisfx.com/blog/4-ways-to-change-clip-speed-in-davinci-resolve/" }]
+    },
+    {
+      "id": "2026-12-11-howto-punch-in",
+      "section": "howto",
+      "title": "Punch-in zoom on a talking clip",
+      "summary": "A small zoom on the key line keeps a talking-to-camera clip feeling fast, and can hide a jump cut.",
+      "steps": [
+        "Open the Inspector (top right) and find Transform › Zoom.",
+        "Put the playhead where the zoom starts and click the diamond next to Zoom to add a keyframe.",
+        "Move a few frames on and drag Zoom up, to about 1.15 for a subtle punch.",
+        "For a snap cut, blade the clip at the line and set the second half's Zoom to 1.2 with no keyframes."
+      ],
+      "platforms": ["tiktok", "instagram", "youtube"],
+      "added": "2026-12-11",
+      "sources": [{ "title": "Envato Tuts+: How to quickly zoom in and out in DaVinci Resolve", "url": "https://photography.tutsplus.com/tutorials/how-to-quickly-zoom-in-and-out-in-davinci-resolve--cms-107884" }]
+    }
+  ]
+}

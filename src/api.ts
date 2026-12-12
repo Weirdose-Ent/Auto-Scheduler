@@ -12,6 +12,23 @@ export type Group = {
 export type GroupWithKey = Group & { hasApiKey: boolean; hasCalendarPassword: boolean; hasMetaToken: boolean };
 export type SyncStatus = { enabled: boolean; lastSync?: string | null; error?: string | null };
 
+/** Research Technologies, published by Claude about once a day (format: research/README.md). */
+export type ResearchSection = "trending" | "working" | "hooks" | "howto";
+export type ResearchEntry = {
+  id: string;
+  section: ResearchSection;
+  title: string;
+  summary: string;
+  tryThis?: string;
+  example?: string;
+  steps?: string[];
+  platforms?: string[];
+  added: string;
+  sources: { title: string; url: string }[];
+};
+export type ResearchFeed = { version: 1; updated: string; headline?: string; entries: ResearchEntry[] };
+export type ResearchState = { feed: ResearchFeed | null; checkedAt?: string | null; error?: string | null; enabled: boolean };
+
 export type Account = {
   id: string;
   name: string;
@@ -180,6 +197,8 @@ export const api = {
   saveGroup: (group: Group, apiKey?: string, calendarPassword?: string, metaToken?: string) =>
     invoke<Group>("save_group", { group, apiKey, calendarPassword, metaToken }),
   syncPlanner: (groupId: string) => invoke<SyncStatus>("sync_planner", { groupId }),
+  researchSaved: (groupId: string) => invoke<ResearchState>("research_saved", { groupId }),
+  researchRefresh: (groupId: string) => invoke<ResearchState>("research_refresh", { groupId }),
   shortsSettings: () => invoke<ShortsSettings>("shorts_settings"),
   saveShortsSettings: (settings: ShortsSettings) => invoke<ShortsSettings>("save_shorts_settings", { settings }),
   checkShorts: (groupId: string) => invoke<ShortsCheck>("check_shorts", { groupId }),

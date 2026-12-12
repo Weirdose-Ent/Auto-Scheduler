@@ -67,7 +67,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 
 .tabs {
   position: fixed; bottom: 0; left: 0; right: 0; z-index: 5;
-  display: grid; grid-template-columns: repeat(4, 1fr);
+  display: grid; grid-template-columns: repeat(5, 1fr);
   background: var(--surface); border-top: 1px solid var(--line);
   padding-bottom: env(safe-area-inset-bottom);
 }
@@ -156,3 +156,21 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 .picker { padding-top: calc(32px + env(safe-area-inset-top)); }
 .group-link { display: flex; justify-content: space-between; align-items: center; text-decoration: none; color: var(--text); font-weight: 600; min-height: 56px; }
 .button { display: inline-block; margin-top: 8px; background: var(--accent); color: #fff; text-decoration: none; padding: 10px 16px; border-radius: 10px; font-weight: 600; }
+
+/* Research */
+.r-headline { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); border-color: transparent; line-height: 1.45; }
+.r-card { display: grid; gap: 6px; }
+.r-meta { display: flex; align-items: center; gap: 8px; }
+.r-kicker { font-size: 11px; font-weight: 650; letter-spacing: 0.04em; text-transform: uppercase; color: var(--accent); white-space: nowrap; }
+.r-trending .r-kicker { color: var(--ig); }
+.r-hooks .r-kicker { color: var(--warn); }
+.r-howto .r-kicker { color: var(--ok); }
+.r-new { font-size: 11px; font-weight: 650; padding: 1px 7px; border-radius: 99px; background: var(--accent); color: #fff; }
+.r-platforms { margin-left: auto; font-size: 12px; color: var(--muted); text-align: right; }
+.r-title { font-size: 17px; margin: 2px 0 0; line-height: 1.3; }
+.r-text { margin: 0; line-height: 1.45; }
+.r-example { margin: 0; padding: 6px 10px; border-left: 3px solid var(--line); color: var(--muted); font-style: italic; }
+.r-try { margin: 0; background: var(--bg); border-radius: 10px; padding: 8px 10px; line-height: 1.45; }
+.r-card .link-btn { justify-self: start; text-align: left; padding: 4px 0; min-height: 36px; }
+.r-steps { margin: 0; padding-left: 22px; display: grid; gap: 6px; line-height: 1.45; }
+.r-source { margin-top: 2px; }

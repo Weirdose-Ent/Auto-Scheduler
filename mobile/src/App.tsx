@@ -5,13 +5,15 @@ import ScheduleView from "./views/ScheduleView";
 import TodoView from "./views/TodoView";
 import TimelineView from "./views/TimelineView";
 import AnalyticsView from "./views/AnalyticsView";
+import ResearchView from "./views/ResearchView";
 
-type Tab = "schedule" | "todo" | "timeline" | "analytics";
+type Tab = "schedule" | "todo" | "timeline" | "analytics" | "research";
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: "schedule", label: "Schedule", icon: "M4 5h16M4 5v14h16V5M8 3v4M16 3v4M4 10h16" },
   { id: "todo", label: "To-Do", icon: "M5 7l2 2 4-4M5 15l2 2 4-4M14 7h6M14 15h6" },
   { id: "timeline", label: "Timeline", icon: "M4 12h16M7 8v8M12 6v12M17 9v6" },
   { id: "analytics", label: "Analytics", icon: "M5 19V11M10 19V5M15 19v-6M20 19V8" },
+  { id: "research", label: "Research", icon: "M12 3l1.8 4.6L18.5 9l-4.7 1.5L12 15l-1.8-4.5L5.5 9l4.7-1.4zM18 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" },
 ];
 
 // Routes: #/            -> pick a group
@@ -71,9 +73,11 @@ function GroupView({ groupId, tab }: { groupId: string; tab: Tab }) {
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [nonce, setNonce] = useState(0);
 
   async function refresh() {
     setLoading(true);
+    setNonce((n) => n + 1);
     try {
       setSnap(await loadSnapshot(groupId));
       setError(null);
@@ -124,6 +128,7 @@ function GroupView({ groupId, tab }: { groupId: string; tab: Tab }) {
         {snap && tab === "todo" && <TodoView snap={snap} />}
         {snap && tab === "timeline" && <TimelineView snap={snap} />}
         {snap && tab === "analytics" && <AnalyticsView snap={snap} />}
+        {snap && tab === "research" && <ResearchView demo={groupId === "demo"} nonce={nonce} />}
       </main>
 
       <nav className="tabs">

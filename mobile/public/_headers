@@ -9,5 +9,7 @@
   Cache-Control: no-cache
 /groups.json
   Cache-Control: no-cache
+/research.json
+  Cache-Control: no-cache
 /sw.js
   Cache-Control: no-cache

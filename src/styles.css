@@ -541,3 +541,23 @@ details.team-only[open] { background: var(--surface); border-radius: var(--radiu
 .style-tile.on { border-color: var(--accent); }
 .style-tile:hover:not(:disabled) { box-shadow: var(--shadow-lg); }
 .row-between { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+/* Research Technologies */
+.research-headline { background: var(--accent-soft); border-radius: var(--radius); padding: 14px 18px; margin-bottom: 18px; max-width: 920px; }
+.research-headline p { margin: 4px 0 0; font-size: 15px; line-height: 1.5; color: var(--text); }
+.research-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; align-items: start; }
+.research-card { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px 18px; display: grid; gap: 8px; justify-items: start; }
+.research-card h3 { margin: 0; font-size: 16px; line-height: 1.35; }
+.research-card p { margin: 0; line-height: 1.55; color: var(--text); }
+.research-meta { display: flex; align-items: center; gap: 8px; width: 100%; }
+.research-kicker { white-space: nowrap; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--accent-ink); }
+.sec-trending .research-kicker { color: var(--series-1); }
+.sec-hooks .research-kicker { color: var(--warn); }
+.sec-howto .research-kicker { color: var(--ok); }
+.research-new { flex: none; font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 99px; background: var(--accent); color: var(--accent-text); }
+.research-platforms { margin-left: auto; font-size: 12px; color: var(--muted); text-align: right; }
+.research-card blockquote { margin: 0; padding: 8px 12px; border-left: 3px solid var(--line); color: var(--muted); font-style: italic; }
+.research-try { background: var(--bg); border-radius: 10px; padding: 8px 12px; width: 100%; box-sizing: border-box; }
+.research-steps { margin: 0; padding-left: 20px; display: grid; gap: 6px; line-height: 1.5; }
+.research-sources button { text-align: left; }
+.research-sources { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; padding-top: 2px; }
+.research-stale { margin-bottom: 12px; }

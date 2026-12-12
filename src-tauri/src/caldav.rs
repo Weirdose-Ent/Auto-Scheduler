@@ -328,7 +328,12 @@ const TEAM_NS: &str = "https://weirdose.com/ns/autoscheduler";
 
 /// The team JSON from a PROPFIND reply, if the calendar has one.
 pub fn team_prop(xml: &str) -> Option<String> {
-    let i = xml.find(":team>").or_else(|| xml.find("<team>"))?;
+    our_prop(xml, "team")
+}
+
+/// The text of one of our own properties (e.g. `team`, `research`) in a PROPFIND reply.
+pub fn our_prop(xml: &str, name: &str) -> Option<String> {
+    let i = xml.find(&format!(":{name}>")).or_else(|| xml.find(&format!("<{name}>")))?;
     let open_end = i + xml[i..].find('>')? + 1;
     let close = open_end + xml[open_end..].find("</")?;
     Some(unxml(xml[open_end..close].trim())).filter(|v| !v.is_empty())
@@ -427,7 +432,12 @@ impl CalDav {
 
     /// Reads the team property on a calendar (None if it has none yet).
     pub async fn get_team(&self, url: &str) -> Result<Option<String>, String> {
-        let body = format!(r#"<?xml version="1.0" encoding="utf-8"?><D:propfind xmlns:D="DAV:" xmlns:A="{TEAM_NS}"><D:prop><A:team/></D:prop></D:propfind>"#);
+        self.get_prop(url, "team").await
+    }
+
+    /// Reads one of our own properties on a calendar (None if it isn't there).
+    pub async fn get_prop(&self, url: &str, name: &str) -> Result<Option<String>, String> {
+        let body = format!(r#"<?xml version="1.0" encoding="utf-8"?><D:propfind xmlns:D="DAV:" xmlns:A="{TEAM_NS}"><D:prop><A:{name}/></D:prop></D:propfind>"#);
         let (s, t) = Self::check(self.req("PROPFIND", url).header("Depth", "0").header("Content-Type", "application/xml").body(body).send().await).await?;
         if s == 404 {
             return Ok(None);
@@ -435,7 +445,7 @@ impl CalDav {
         if !(200..300).contains(&s) {
             return Err(format!("Calendar server error {s}"));
         }
-        Ok(team_prop(&t))
+        Ok(our_prop(&t, name))
     }
 
     /// Saves the team property on a calendar.
