@@ -8,8 +8,8 @@ punctuation. Writes a style JSON for shorts_pipeline.py.
 
 Only reads: it never changes or saves the project.
 
-    python extract_style.py --project "Tiahana Shorts" --timeline "CaptionWords" \
-        --group tiahana --name "Tiahana" --out styles/tiahana.json
+    python extract_style.py --project "My Shorts" --timeline "CaptionWords" \
+        --group mygroup --name "Font Name Look" --out styles/mygroup.json
 
 One style per group: never mix timelines from different groups' projects in one
 style (the Auto Scheduler keeps each group's data separate).

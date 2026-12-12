@@ -1,0 +1,64 @@
+{
+  "name": "Left block",
+  "description": "A block of lines down the left side over a dark fade, each line in a different font: tall capitals, a serif italic, small typewriter capitals.",
+  "group": null,
+  "mode": "overlay",
+  "remove_punctuation": true,
+  "min_frames": 6,
+  "layout": "left_block",
+  "words_per_caption": 6,
+  "max_chars": 34,
+  "words_per_line": 2,
+  "lines": [
+    {
+      "font": "Anton-Regular.ttf",
+      "size": 170,
+      "case": "upper"
+    },
+    {
+      "font": "InstrumentSerif-Italic.ttf",
+      "size": 150,
+      "case": "lower",
+      "color": "#F5F1E8"
+    },
+    {
+      "font": "SpaceMono-Bold.ttf",
+      "size": 60,
+      "case": "upper",
+      "tracking": 6,
+      "color": "#D9D9D9"
+    }
+  ],
+  "panel": {
+    "color": "#0B0B0F",
+    "opacity": 0.72,
+    "width": 0.78,
+    "solid": 0.45
+  },
+  "accent_bar": {
+    "color": "#C6FF3D",
+    "width": 8
+  },
+  "highlight": {
+    "mode": "color",
+    "color": "#C6FF3D"
+  },
+  "x": 0.08,
+  "max_width": 0.62,
+  "anchor_y": 0.47,
+  "line_gap": 26,
+  "shadow": {
+    "opacity": 0.4,
+    "offset": [
+      0,
+      4
+    ],
+    "blur": 6
+  },
+  "fallback_font": "Poppins",
+  "fallback_font_style": "Bold",
+  "anchor": [
+    0.3,
+    0.47
+  ]
+}

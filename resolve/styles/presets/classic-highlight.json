@@ -1,0 +1,41 @@
+{
+  "name": "Classic highlight",
+  "description": "Bold capitals at the bottom centre, three words at a time; the word being said turns yellow and grows a little.",
+  "group": null,
+  "mode": "overlay",
+  "remove_punctuation": true,
+  "min_frames": 6,
+  "layout": "lines",
+  "words_per_caption": 3,
+  "max_chars": 20,
+  "case": "upper",
+  "font": "Montserrat-Black.ttf",
+  "size": 92,
+  "color": "#FFFFFF",
+  "stroke": {
+    "color": "#000000",
+    "width": 10
+  },
+  "shadow": {
+    "opacity": 0.5,
+    "offset": [
+      0,
+      8
+    ],
+    "blur": 8
+  },
+  "highlight": {
+    "mode": "color",
+    "color": "#FFD60A",
+    "scale": 1.1
+  },
+  "anchor": [
+    0.5,
+    0.68
+  ],
+  "max_width": 0.8,
+  "max_lines": 2,
+  "line_spacing": 1.0,
+  "fallback_font": "Poppins",
+  "fallback_font_style": "Bold"
+}

@@ -1,0 +1,42 @@
+{
+  "name": "Marker",
+  "description": "Hand-drawn marker capitals with a thick outline, slightly tilted; the spoken word turns pink.",
+  "group": null,
+  "mode": "overlay",
+  "remove_punctuation": true,
+  "min_frames": 6,
+  "layout": "lines",
+  "words_per_caption": 3,
+  "max_chars": 18,
+  "case": "upper",
+  "font": "PermanentMarker-Regular.ttf",
+  "size": 96,
+  "color": "#FFFFFF",
+  "stroke": {
+    "color": "#000000",
+    "width": 10
+  },
+  "shadow": {
+    "opacity": 0.4,
+    "offset": [
+      0,
+      8
+    ],
+    "blur": 6
+  },
+  "highlight": {
+    "mode": "color",
+    "color": "#FF4FA3",
+    "scale": 1.06
+  },
+  "rotate": -3,
+  "anchor": [
+    0.5,
+    0.66
+  ],
+  "max_width": 0.8,
+  "max_lines": 2,
+  "line_spacing": 1.05,
+  "fallback_font": "Poppins",
+  "fallback_font_style": "Bold"
+}

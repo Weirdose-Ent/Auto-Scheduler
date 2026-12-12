@@ -1,0 +1,38 @@
+{
+  "name": "Poppins Subtitle",
+  "description": "Like the subtitles in your longer edits: lower case, two rows of about three words, commas kept, in Poppins Medium with a soft shadow.",
+  "group": null,
+  "mode": "overlay",
+  "min_frames": 6,
+  "layout": "lines",
+  "words_per_caption": 6,
+  "words_per_line": 3,
+  "max_chars": 30,
+  "case": "lower",
+  "remove_punctuation": false,
+  "font": "Poppins",
+  "weight": "Medium",
+  "size": 70,
+  "color": "#FFFFFF",
+  "stroke": {
+    "color": "#000000",
+    "width": 3
+  },
+  "shadow": {
+    "opacity": 0.7,
+    "offset": [
+      0,
+      4
+    ],
+    "blur": 10
+  },
+  "anchor": [
+    0.5,
+    0.72
+  ],
+  "max_width": 0.8,
+  "max_lines": 2,
+  "line_spacing": 1.05,
+  "fallback_font": "Poppins",
+  "fallback_font_style": "Medium"
+}

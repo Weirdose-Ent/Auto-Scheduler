@@ -2,7 +2,17 @@ import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { api, Group, ShortsCheck, ShortsReport, ShortsSettings } from "../api";
+import { api, CaptionStyle, Group, ShortsCheck, ShortsReport, ShortsSettings } from "../api";
+import CaptionStyleEditor from "./CaptionStyleEditor";
+
+/** Preview images of the built-in caption styles, made by resolve/make_previews.py. */
+const PREVIEWS: Record<string, string> = Object.fromEntries(
+  Object.entries(import.meta.glob("../assets/captions/*.jpg", { eager: true, query: "?url", import: "default" })).map(([path, url]) => [
+    path.split("/").pop()!.replace(/\.jpg$/, ""),
+    url as string,
+  ]),
+);
+const previewFor = (s: CaptionStyle) => s.preview ?? (s.kind === "group" || s.kind === "custom" ? undefined : PREVIEWS[s.id.replace(/^presets\//, "")]);
 
 const LANGS = [
   ["en", "English"],
@@ -31,6 +41,8 @@ export async function warmShortsCheck(groupId: string) {
 export const shortsPrefs = {
   asDrafts: () => localStorage.getItem("shortsAsDrafts") !== "0",
   setAsDrafts: (on: boolean) => localStorage.setItem("shortsAsDrafts", on ? "1" : "0"),
+  captionStyle: (groupId: string) => localStorage.getItem(`captionStyle:${groupId}`) ?? "",
+  setCaptionStyle: (groupId: string, id: string) => localStorage.setItem(`captionStyle:${groupId}`, id),
   stopBeforeRender: () => localStorage.getItem("shortsStopBeforeRender") === "1",
   setStopBeforeRender: (on: boolean) => localStorage.setItem("shortsStopBeforeRender", on ? "1" : "0"),
 };
@@ -183,6 +195,79 @@ export function ShortsSetup({ group }: { group: Group | null }) {
   );
 }
 
+/** A grid of caption looks with a preview of each; the pick is remembered per group. */
+/** Previews drawn on this computer, for looks that use its own fonts. Kept while the app runs. */
+const livePreviews: Record<string, Promise<string | null>> = {};
+
+function useLivePreviews(groupId: string, styles: CaptionStyle[]) {
+  const [images, setImages] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      for (const s of styles) {
+        if (previewFor(s)) continue;
+        const key = `${groupId}:${s.id}`;
+        livePreviews[key] ??= api
+          .captionStyleJson(groupId, s.id)
+          .then((json) => api.previewCaptionStyle(json))
+          .then((p) => p.image)
+          .catch(() => null);
+        const img = await livePreviews[key];
+        if (!live) return;
+        if (img) setImages((m) => ({ ...m, [s.id]: img }));
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [groupId, styles]);
+  return images;
+}
+
+function CaptionStylePicker({
+  groupId,
+  styles,
+  value,
+  onChange,
+  disabled,
+}: {
+  groupId: string;
+  styles: CaptionStyle[];
+  value: string;
+  onChange: (id: string) => void;
+  disabled?: boolean;
+}) {
+  const live = useLivePreviews(groupId, styles);
+  return (
+    <div className="style-grid" role="radiogroup" aria-label="Caption style">
+      {styles.map((s) => {
+        const img = previewFor(s) ?? live[s.id];
+        const on = s.id === value;
+        return (
+          <button
+            key={s.id}
+            role="radio"
+            aria-checked={on}
+            className={on ? "style-tile on" : "style-tile"}
+            onClick={() => onChange(s.id)}
+            disabled={disabled}
+            title={s.description ?? s.name}
+            data-sound="select"
+          >
+            {img ? <img src={img} alt="" loading="lazy" /> : <span className="style-tile-blank">Aa</span>}
+            <span className="style-tile-name">
+              {s.name}
+              {s.kind === "group" && <small> · group's own</small>}
+              {s.kind === "house" && <small> · house</small>}
+              {s.kind === "custom" && <small> · yours</small>}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 /** P3/P4: landscape clips → captioned 9:16 shorts in DaVinci Resolve, then draft posts. */
 export default function Shorts({
   group,
@@ -197,6 +282,10 @@ export default function Shorts({
   const [clips, setClips] = useState<string[]>([]);
   const [language, setLanguage] = useState("en");
   const [captions, setCaptions] = useState(true);
+  const [styles, setStyles] = useState<CaptionStyle[]>([]);
+  const [styleId, setStyleId] = useState(shortsPrefs.captionStyle(group.id));
+  const [installing, setInstalling] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [layout, setLayout] = useState<"auto" | "follow" | "wide" | "centre">("auto");
   const [running, setRunning] = useState(false);
   const [log, setLog] = useState<string[]>([]);
@@ -210,6 +299,11 @@ export default function Shorts({
     warmShortsCheck(group.id)
       .then(setCheck)
       .catch((e) => setError(String(e)));
+    setStyleId(shortsPrefs.captionStyle(group.id));
+    api
+      .captionStyles(group.id)
+      .then(setStyles)
+      .catch(() => setStyles([]));
     const un = listen<string>("shorts-log", (e) => setLog((l) => [...l.slice(-400), e.payload]));
     return () => {
       un.then((f) => f()).catch(() => {});
@@ -265,6 +359,7 @@ export default function Shorts({
         noReframe: layout === "centre",
         noRender,
         layout: layout === "centre" ? "auto" : layout,
+        captionStyle: chosen?.id,
       });
       setReport(r);
       setDrafts({});
@@ -279,6 +374,23 @@ export default function Shorts({
   }
 
   const ready = !!check && !check.problem;
+  // The saved pick if it still exists, else the group's own style, else the house style.
+  const chosen = styles.find((s) => s.id === styleId) ?? styles.find((s) => s.kind === "group") ?? styles.find((s) => s.kind === "house") ?? styles[0];
+  const needsPillow = !!check && !!check.python && check.pillow === false && chosen?.kind !== "group";
+
+  async function installPillow() {
+    setInstalling(true);
+    try {
+      await api.installPillow();
+      const c = await api.checkShorts(group.id);
+      cache.checks[group.id] = c;
+      setCheck(c);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setInstalling(false);
+    }
+  }
 
   return (
     <section>
@@ -367,6 +479,56 @@ export default function Shorts({
           </details>
         )}
       </div>
+
+      {captions && styles.length > 0 && (
+        <div className="panel">
+          <div className="row-between">
+            <h2>Caption style</h2>
+            <button onClick={() => setEditing(true)} disabled={running || !chosen || editing}>
+              Customise this style…
+            </button>
+          </div>
+          {chosen && <p className="muted">{chosen.description}</p>}
+          <CaptionStylePicker
+            groupId={group.id}
+            styles={styles}
+            value={chosen?.id ?? ""}
+            disabled={running}
+            onChange={(id) => {
+              setStyleId(id);
+              shortsPrefs.setCaptionStyle(group.id, id);
+            }}
+          />
+          {needsPillow && (
+            <div className="banner warn row-between">
+              <span>This look needs a small free add-on for Python (Pillow). Without it you get plain captions.</span>
+              <button className="small" onClick={installPillow} disabled={installing}>
+                {installing ? "Installing…" : "Install it"}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {captions && editing && chosen && (
+        <CaptionStyleEditor
+          key={chosen.id}
+          group={group}
+          from={chosen}
+          onClose={() => setEditing(false)}
+          onSaved={(saved) => {
+            setStyles((all) => [saved, ...all.filter((x) => x.id !== saved.id)]);
+            setStyleId(saved.id);
+            shortsPrefs.setCaptionStyle(group.id, saved.id);
+            setEditing(false);
+          }}
+          onDeleted={(id) => {
+            setStyles((all) => all.filter((x) => x.id !== id));
+            setStyleId("");
+            setEditing(false);
+          }}
+        />
+      )}
 
       {report && (
         <div className="panel">

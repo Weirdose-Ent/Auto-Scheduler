@@ -16,8 +16,8 @@ Turns landscape clips into captioned 1080x1920 shorts, unattended:
 Needs DaVinci Resolve Studio 19.1 or newer (Smart Reframe and the subtitle
 API are Studio features) and Python 3.8+.
 
-    python shorts_pipeline.py --style styles/tiahana.json --out D:/Shorts clip1.mp4 clip2.mp4
-    python shorts_pipeline.py --style styles/tiahana.json --out D:/Shorts --folder D:/Footage
+    python shorts_pipeline.py --style styles/presets/adelia-pop.json --out D:/Shorts clip1.mp4 clip2.mp4
+    python shorts_pipeline.py --style styles/presets/adelia-pop.json --out D:/Shorts --folder D:/Footage
 
 Run with --help for every option.
 """
@@ -38,7 +38,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-from captions import Caption, build_captions, frames_to_timecode, to_srt  # noqa: E402
+from captions import Caption, build_captions, build_phrases, frames_to_timecode, phrase_text, to_srt  # noqa: E402
 from faces import choose_layout, count_faces  # noqa: E402
 
 VIDEO_EXTS = {".mp4", ".mov", ".mxf", ".mkv", ".avi", ".m4v", ".braw", ".mts"}
@@ -384,6 +384,13 @@ class Pipeline:
         blocks = [b for b in blocks if not _is_sound_tag(b[0])]
         log(f"  {len(blocks)} subtitle blocks from Resolve.")
 
+        if style.get("mode") == "overlay":
+            drawn = self.place_overlay(tl, blocks)
+            if drawn is not None:
+                tl.SetTrackEnable("subtitle", sub_track, False)
+                return drawn
+            style = self.style  # place_overlay switched to the Text+ fallback
+
         captions = build_captions(
             blocks,
             words_per_caption=int(style.get("words_per_caption", 1)),
@@ -400,6 +407,85 @@ class Pipeline:
         # Hide the raw subtitle track so it isn't burned in or exported twice.
         tl.SetTrackEnable("subtitle", sub_track, False)
         return captions
+
+    def place_overlay(self, tl, blocks) -> list[Caption] | None:
+        """Overlay styles: draw each caption step as a PNG and lay the stills over the short.
+
+        Returns the captions (one per phrase, for the .srt), or None after switching
+        self.style to a plain Text+ version when Pillow isn't installed.
+        """
+        style = self.style
+        try:
+            import caption_render
+        except ImportError:
+            log("  Pillow isn't installed, so this style falls back to plain Text+ captions. "
+                "For the full look run: py -3 -m pip install pillow")
+            from caption_styles import textplus_fallback
+            self.style = textplus_fallback(style)
+            return None
+
+        phrases = build_phrases(
+            blocks,
+            words_per_caption=int(style.get("words_per_caption", 3)),
+            case="as-is",  # the renderer applies the style's case per line
+            remove_punctuation=bool(style.get("remove_punctuation", False)),
+            min_frames=int(style.get("min_frames", 2)),
+            max_chars=int(style.get("max_chars", 0)),
+        )
+        if not phrases:
+            return []
+        for spec in [style] + list(style.get("lines") or []):
+            fname = spec.get("font")
+            if fname and not caption_render.font_available(fname, spec.get("weight")):
+                stand_in = spec.get("stand_in") or style.get("stand_in") or "Montserrat"
+                log(f"  {fname} isn't installed on this computer; using {stand_in} instead.")
+        name = tl.GetName()
+        folder = os.path.join(self.args.out, "caption images", name)
+        w, h = self.args.width, self.args.height
+        log(f"  Drawing captions ({style.get('name', 'overlay')})...")
+        images = caption_render.write_images(style, phrases, folder, size=(w, h))
+
+        root = self.media_pool.GetRootFolder()
+        bin_ = self.media_pool.AddSubFolder(root, f"{name} captions") or root
+        self.media_pool.SetCurrentFolder(bin_)
+        items = self.media_pool.ImportMedia([p for p, _, _ in images]) or []
+        self.media_pool.SetCurrentFolder(root)
+        by_name = {}
+        for it in items:
+            by_name[it.GetName()] = it
+        if len(by_name) < len(images):
+            log(f"  Warning: Resolve imported {len(by_name)} of {len(images)} caption images.")
+
+        self.project.SetCurrentTimeline(tl)
+        tl.AddTrack("video")
+        track = tl.GetTrackCount("video")
+        infos = []
+        for path, start, end in images:
+            item = by_name.get(os.path.basename(path))
+            if not item:
+                continue
+            # A still has a fixed length in the media pool (Resolve's default still
+            # duration); a long caption is laid down in pieces of that length.
+            still_len = _still_frames(item)
+            if still_len < 24:  # unknown or odd: Resolve's default still is 5 s
+                still_len = TEXT_CLIP_LEN
+            pos = start
+            while pos < end:
+                length = min(end - pos, still_len)
+                infos.append({
+                    "mediaPoolItem": item,
+                    "startFrame": 0,
+                    "endFrame": length,
+                    "trackIndex": track,
+                    "recordFrame": pos,
+                    "mediaType": 1,
+                })
+                pos += length
+        placed = self.media_pool.AppendToTimeline(infos) or []
+        if len(placed) != len(infos):
+            log(f"  Warning: placed {len(placed)} of {len(infos)} caption images.")
+        log(f"  {len(images)} caption images on track V{track}.")
+        return [phrase_text(ph) for ph in phrases]
 
     def place_textplus(self, tl, captions: list[Caption], tl_fps: float) -> None:
         """One Text+ per caption on a helper timeline, cut into the short on a new track.
@@ -490,6 +576,14 @@ def _find_clip(folder, name):
         if found:
             return found
     return None
+
+
+def _still_frames(item) -> int:
+    """Length of a still in the media pool, in frames (0 if Resolve doesn't say)."""
+    try:
+        return int(str(item.GetClipProperty("Frames") or "0").strip() or 0)
+    except (ValueError, TypeError, AttributeError):
+        return 0
 
 
 def _is_sound_tag(text: str) -> bool:
