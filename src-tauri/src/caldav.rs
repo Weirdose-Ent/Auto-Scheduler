@@ -119,7 +119,7 @@ fn parse_stamp(s: &str) -> Option<DateTime<Utc>> {
 }
 
 fn wrap(body: String) -> String {
-    format!("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Weirdose//Auto Scheduler//EN\r\n{body}END:VCALENDAR\r\n")
+    format!("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Weirdose//Daily Dose//EN\r\n{body}END:VCALENDAR\r\n")
 }
 
 const STEPS_MARK: &str = "\n\nSteps:\n";

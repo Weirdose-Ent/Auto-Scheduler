@@ -70,14 +70,14 @@ pub fn run() {
             reminders::start(app.handle().clone());
 
             // Menu bar (macOS) / system tray (Windows) icon: one click opens the app.
-            let open = MenuItem::with_id(app, "open", "Open Auto Scheduler", true, None::<&str>)?;
+            let open = MenuItem::with_id(app, "open", "Open Daily Dose", true, None::<&str>)?;
             let new_post = MenuItem::with_id(app, "new-post", "New post…", true, None::<&str>)?;
             let todos = MenuItem::with_id(app, "todos", "Today's To-Dos", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&open, &new_post, &todos, &quit])?;
             TrayIconBuilder::with_id("main")
                 .icon(app.default_window_icon().cloned().expect("app icon"))
-                .tooltip("Auto Scheduler")
+                .tooltip("Daily Dose")
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id().as_ref() {

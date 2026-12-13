@@ -1,4 +1,7 @@
-# Auto Scheduler
+# Daily Dose
+
+(Called Auto Scheduler while it was being built. The repo, web addresses and
+internal ids keep the old name so existing installs keep their data.)
 
 Desktop app for the Weirdose team to schedule short-form video to Instagram,
 TikTok, Facebook and YouTube through our self-hosted Postiz
@@ -84,4 +87,4 @@ Artifacts. Push a tag like `v0.1.0` to get a draft GitHub Release instead.
 
 The Mac build is **not signed yet** (that needs a paid Apple Developer account).
 Until then, on first open: right-click the app → Open → Open. If macOS says the
-app "is damaged", run `xattr -cr "/Applications/Auto Scheduler.app"` once.
+app "is damaged", run `xattr -cr "/Applications/Daily Dose.app"` once.

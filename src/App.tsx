@@ -115,7 +115,7 @@ export default function App() {
         <label className="brand-picker" title="Switch group">
           <span className="sr-only">Group</span>
           <select value={activeId ?? ""} onChange={(e) => setActiveId(e.target.value)} disabled={!groups.length}>
-            {groups.length === 0 && <option value="">Auto Scheduler</option>}
+            {groups.length === 0 && <option value="">Daily Dose</option>}
             {groups.map((g) => (
               <option key={g.id} value={g.id}>
                 {g.name}

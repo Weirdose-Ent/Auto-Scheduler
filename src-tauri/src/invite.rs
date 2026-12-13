@@ -119,7 +119,7 @@ pub fn create_invite(
 pub fn accept_invite(state: State<AppState>, code: String, passcode: String) -> Result<Group, String> {
     let p = open(&code, &passcode)?;
     if p.v != 1 {
-        return Err("This invite is from a newer version of Auto Scheduler. Update the app first.".into());
+        return Err("This invite is from a newer version of Daily Dose. Update the app first.".into());
     }
     // Joining the same group twice updates it instead of adding a copy.
     let existing = state.store.list().into_iter().find(|g| g.server == p.server && g.calendar_prefix == p.calendar_prefix && g.name == p.name);

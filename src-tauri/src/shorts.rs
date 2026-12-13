@@ -294,7 +294,7 @@ pub async fn check_shorts(app: AppHandle, state: State<'_, AppState>, group_id: 
     let script_found = dir.join(SCRIPT).is_file();
     let style = style_for(&dir, &group.name).map(|p| p.display().to_string());
     let problem = if !script_found {
-        Some(format!("{SCRIPT} isn't in that folder. Pick the \"resolve\" folder from the Auto Scheduler code."))
+        Some(format!("{SCRIPT} isn't in that folder. Pick the \"resolve\" folder from the Daily Dose code."))
     } else if python.is_none() {
         Some(if cfg!(windows) { "Python 3 isn't installed (the \"py\" launcher wasn't found)." } else { "python3 wasn't found." }.into())
     } else {
