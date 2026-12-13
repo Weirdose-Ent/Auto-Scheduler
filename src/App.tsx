@@ -21,7 +21,7 @@ const NAV: { id: View; label: string; soon?: boolean }[] = [
   { id: "todo", label: "To-Do" },
   { id: "timeline", label: "Timeline" },
   { id: "analytics", label: "Analytics" },
-  { id: "research", label: "Research Technologies" },
+  { id: "research", label: "What's working" },
 ];
 
 const ACTIVE_KEY = "activeGroupId";
