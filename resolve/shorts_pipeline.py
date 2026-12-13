@@ -29,6 +29,7 @@ import datetime as _dt
 import json
 import os
 import platform
+import shutil
 import subprocess
 import sys
 import time
@@ -445,46 +446,58 @@ class Pipeline:
         log(f"  Drawing captions ({style.get('name', 'overlay')})...")
         images = caption_render.write_images(style, phrases, folder, size=(w, h))
 
+        # Resolve ignores the length asked for when a still goes on the timeline (every
+        # still becomes its default 5 s), so the captions go in as one image sequence:
+        # one file per timeline frame, each a hard link to that step's image (or to a
+        # transparent blank between captions), so nothing is drawn or stored twice.
+        first = min(s for _, s, _ in images)
+        last = max(e for _, _, e in images)
+        frame_src = [""] * (last - first)
+        for p, s, e in images:
+            for fr in range(s, e):
+                frame_src[fr - first] = p
+        blank = os.path.join(folder, "blank.png")
+        if any(not f for f in frame_src):
+            caption_render.blank_image((w, h)).save(blank)
+        seq_dir = os.path.join(folder, "sequence")
+        os.makedirs(seq_dir, exist_ok=True)
+        for old in os.listdir(seq_dir):
+            if old.startswith("cap_") and old.endswith(".png"):
+                os.remove(os.path.join(seq_dir, old))
+        for k, src in enumerate(frame_src):
+            _link_or_copy(src or blank, os.path.join(seq_dir, f"cap_{k:06d}.png"))
+        n = len(frame_src)
+
         root = self.media_pool.GetRootFolder()
         bin_ = self.media_pool.AddSubFolder(root, f"{name} captions") or root
         self.media_pool.SetCurrentFolder(bin_)
-        items = self.media_pool.ImportMedia([p for p, _, _ in images]) or []
+        seq_items = self.media_pool.ImportMedia([{
+            "FilePath": os.path.join(seq_dir, "cap_%06d.png"), "StartIndex": 0, "EndIndex": n - 1,
+        }]) or []
         self.media_pool.SetCurrentFolder(root)
-        by_name = {}
-        for it in items:
-            by_name[it.GetName()] = it
-        if len(by_name) < len(images):
-            log(f"  Warning: Resolve imported {len(by_name)} of {len(images)} caption images.")
+        if not seq_items:
+            raise RuntimeError("Resolve didn't import the caption images.")
+        seq = seq_items[0]
+        # Image sequences come in at Resolve's default rate (often 30 fps), which would
+        # play the captions at the wrong speed: match the timeline before placing it.
+        tl_rate = tl.GetSetting("timelineFrameRate")
+        if tl_rate and not seq.SetClipProperty("FPS", str(tl_rate)):
+            log(f"  Warning: couldn't set the caption frame rate to {tl_rate}.")
 
         self.project.SetCurrentTimeline(tl)
         tl.AddTrack("video")
         track = tl.GetTrackCount("video")
-        infos = []
-        for path, start, end in images:
-            item = by_name.get(os.path.basename(path))
-            if not item:
-                continue
-            # A still has a fixed length in the media pool (Resolve's default still
-            # duration); a long caption is laid down in pieces of that length.
-            still_len = _still_frames(item)
-            if still_len < 24:  # unknown or odd: Resolve's default still is 5 s
-                still_len = TEXT_CLIP_LEN
-            pos = start
-            while pos < end:
-                length = min(end - pos, still_len)
-                infos.append({
-                    "mediaPoolItem": item,
-                    "startFrame": 0,
-                    "endFrame": length,
-                    "trackIndex": track,
-                    "recordFrame": pos,
-                    "mediaType": 1,
-                })
-                pos += length
-        placed = self.media_pool.AppendToTimeline(infos) or []
-        if len(placed) != len(infos):
-            log(f"  Warning: placed {len(placed)} of {len(infos)} caption images.")
-        log(f"  {len(images)} caption images on track V{track}.")
+        placed = self.media_pool.AppendToTimeline([{
+            "mediaPoolItem": seq,
+            "startFrame": 0,
+            "endFrame": n,
+            "trackIndex": track,
+            "recordFrame": first,
+            "mediaType": 1,
+        }]) or []
+        if not placed:
+            raise RuntimeError("Resolve didn't place the captions on the timeline.")
+        log(f"  {len(images)} caption images, {n} frames on track V{track}.")
         return [phrase_text(ph) for ph in phrases]
 
     def place_textplus(self, tl, captions: list[Caption], tl_fps: float) -> None:
@@ -578,12 +591,11 @@ def _find_clip(folder, name):
     return None
 
 
-def _still_frames(item) -> int:
-    """Length of a still in the media pool, in frames (0 if Resolve doesn't say)."""
+def _link_or_copy(src: str, dst: str) -> None:
     try:
-        return int(str(item.GetClipProperty("Frames") or "0").strip() or 0)
-    except (ValueError, TypeError, AttributeError):
-        return 0
+        os.link(src, dst)
+    except OSError:
+        shutil.copyfile(src, dst)
 
 
 def _is_sound_tag(text: str) -> bool:

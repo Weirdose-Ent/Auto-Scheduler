@@ -218,9 +218,14 @@ def _lines_layout(style: dict, words: list[str], active: int | None, seq: int, s
     bd = ImageDraw.Draw(box_layer)
     td = ImageDraw.Draw(text_layer)
 
+    # An outline grows each word by its width on both sides, and an enlarged active
+    # word grows into its neighbours: leave room for both so words never touch.
+    space += 2 * sw
+    grow = float(hl.get("scale", 1.0)) if mode in ("color", "karaoke", "box") else 1.0
+    f_big = font_for(style, int(base_size * grow)) if grow > 1 else f
     placed = []  # (index, x, baseline, width, line)
     for li, line in enumerate(lines):
-        widths = [word_width(words[i], f, tracking) for i in line]
+        widths = [word_width(words[i], f_big if i == active else f, tracking) for i in line]
         total = sum(widths) + space * (len(line) - 1)
         x = cx - total / 2
         baseline = top + cap + li * line_h
@@ -256,10 +261,7 @@ def _lines_layout(style: dict, words: list[str], active: int | None, seq: int, s
             fill = rgba(color, float(hl.get("upcoming_opacity", 0.45)))
         if is_active and mode in ("color", "karaoke", "box"):
             if scale != 1.0:
-                wf = font_for(style, int(base_size * scale))
-                nw = word_width(word, wf, tracking)
-                wx = x - (nw - ww) / 2
-                ww = nw
+                wf = f_big  # its slot was measured at this size
             if mode == "box":
                 px, py = hl.get("pad", [18, 8])
                 rounded_box(bd, (wx - px, baseline - cap * (scale if scale > 1 else 1) - py,
@@ -363,6 +365,11 @@ def _left_block_layout(style: dict, words: list[str], active: int | None, seq: i
 
 
 LAYOUTS = {"lines": _lines_layout, "left_block": _left_block_layout}
+
+
+def blank_image(size: tuple[int, int]) -> Image.Image:
+    """A fully transparent frame, for the gaps between captions."""
+    return Image.new("RGBA", size, (0, 0, 0, 0))
 
 
 def render_frame(style: dict, words: list[str], active: int | None = None, seq: int = 0,

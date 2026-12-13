@@ -98,7 +98,7 @@ Boli are not shipped: their licences don't allow it.
 
 These are **overlay** styles (`"mode": "overlay"`): `caption_render.py` draws each caption
 step as a transparent 1080×1920 PNG with Pillow and the fonts in `fonts/`, and the script lays
-the stills on a new video track. That's what makes per-word highlights and mixed fonts possible,
+the stills on a new video track as one image sequence at the timeline frame rate (Resolve ignores the length asked for single stills). That's what makes per-word highlights and mixed fonts possible,
 which Text+ can't do from a script. Highlight looks get one image per word, the others one per
 phrase. The images are kept in `caption images/` in the output folder.
 
