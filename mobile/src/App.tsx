@@ -13,7 +13,7 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: "todo", label: "To-Do", icon: "M5 7l2 2 4-4M5 15l2 2 4-4M14 7h6M14 15h6" },
   { id: "timeline", label: "Timeline", icon: "M4 12h16M7 8v8M12 6v12M17 9v6" },
   { id: "analytics", label: "Analytics", icon: "M5 19V11M10 19V5M15 19v-6M20 19V8" },
-  { id: "research", label: "Research", icon: "M12 3l1.8 4.6L18.5 9l-4.7 1.5L12 15l-1.8-4.5L5.5 9l4.7-1.4zM18 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" },
+  { id: "research", label: "Working", icon: "M12 3l1.8 4.6L18.5 9l-4.7 1.5L12 15l-1.8-4.5L5.5 9l4.7-1.4zM18 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" },
 ];
 
 // Routes: #/            -> pick a group

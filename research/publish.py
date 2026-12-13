@@ -13,13 +13,30 @@ Login: CALDAV_USER / CALDAV_PASSWORD from the environment. In Claude's cloud
 sessions the proxy adds the login for cal.weirdose.com, so neither is needed.
 """
 import base64, html, json, os, re, sys, urllib.error, urllib.request
-from datetime import date
+from datetime import date, timedelta
 
 URL = os.environ.get("RESEARCH_URL", "https://cal.weirdose.com/team/research/")
 NS = "https://weirdose.com/ns/autoscheduler"
 SECTIONS = {"trending", "working", "hooks", "howto"}
 PLATFORMS = {"tiktok", "instagram", "youtube", "facebook"}
 MAX_ENTRIES = 60
+# Entries leave the feed after 14 days (asked 13 Dec). Anyone who saved one keeps
+# their own copy in the app, so dropping it here never takes it from them.
+MAX_AGE_DAYS = 14
+
+
+def drop_old(feed, today=None):
+    """Removes entries added more than MAX_AGE_DAYS ago. Returns the ids it dropped."""
+    cutoff = (today or date.today()) - timedelta(days=MAX_AGE_DAYS)
+    keep, dropped = [], []
+    for e in feed.get("entries") or []:
+        try:
+            old = date.fromisoformat(e.get("added", "")) < cutoff
+        except (TypeError, ValueError):
+            old = False  # check() reports the bad date
+        (dropped if old else keep).append(e)
+    feed["entries"] = keep
+    return [e.get("id", "?") for e in dropped]
 
 
 def check(feed):
@@ -115,6 +132,9 @@ if __name__ == "__main__":
     if not args:
         sys.exit(__doc__)
     feed = json.load(open(args[0], encoding="utf-8"))
+    dropped = drop_old(feed)
+    if dropped:
+        print(f"Dropped {len(dropped)} entries older than {MAX_AGE_DAYS} days: {', '.join(dropped)}")
     problems = check(feed)
     if problems:
         sys.exit("Feed problems:\n- " + "\n- ".join(problems))

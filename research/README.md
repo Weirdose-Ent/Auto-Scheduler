@@ -1,6 +1,6 @@
-# Research Technologies feed
+# What's working feed
 
-The **Research Technologies** screen in the app shows what's trending in
+The **What's working** screen (called Research Technologies until 13 Dec) in the app shows what's trending in
 short-form, what's working, hooks that are taking off and how-to guides for
 editing effects. Claude researches and publishes it about once a day from a
 scheduled task in the cloud, so nobody's PC does the research.
@@ -33,14 +33,24 @@ The live copy is on the server: `python3 research/publish.py --show`.
     "example": "Optional (hooks): an example line, ideally music/artist themed",
     "steps": ["Required for howto: one action per step, with menu names"],
     "platforms": ["tiktok", "instagram", "youtube", "facebook"],
-    "added": "2026-12-11",                   // the newest date gets the New badge
+    "added": "2026-12-11",                   // newest date gets "New today" (if within 2 days); dropped after 14 days
     "sources": [{ "title": "Site: article title", "url": "https://…" }]
   }]
 }
 ```
 
 Rules `publish.py` checks: every entry has at least one https source, how-to
-entries have steps, at most 60 entries, ids are unique.
+entries have steps, at most 60 entries, ids are unique. Before checking, it
+drops entries whose `added` date is more than 14 days old, and the app hides
+any it still finds, so the list resets every fortnight.
+
+## Saved and closed (per person, in the app)
+
+Each card has a bookmark and an ✕. Both are kept on that computer or phone
+only (`src/lib/researchPicks.ts`, browser storage), never on the server.
+Saving keeps a full copy of the card, so it stays in the Saved tab after the
+feed drops it. Closing hides the card; it is listed under Closed today until
+midnight so it can be brought back, then stays hidden.
 
 ## Publishing by hand
 
