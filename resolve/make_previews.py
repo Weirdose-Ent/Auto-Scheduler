@@ -2,7 +2,8 @@
 
     python3 make_previews.py --out ../src/assets/captions [--background frame.png] [--safe-zones]
 
-Without --background it draws a stand-in frame (a person against a soft,
+Each style gets <name>.jpg (the caption over a frame) and <name>.png (just the
+caption, transparent and cropped close). Without --background it draws a stand-in frame (a person against a soft,
 out-of-focus room), so the previews can be made anywhere.
 """
 
@@ -81,6 +82,22 @@ def sample_words(style: dict) -> list[str]:
     return SAMPLE[start:start + n]
 
 
+def plain_image(style: dict, words: list[str] | None = None, scale: float = 0.6) -> Image.Image:
+    """Just the caption, on a transparent background and cropped close around it,
+    for the picker's plain view (no stand-in video behind the words)."""
+    words = words or sample_words(style)
+    style = {k: v for k, v in style.items() if k != "panel"}  # the dark side fade is a background too
+    active = min(1, len(words) - 1) if cr.highlights(style) else None
+    img = cr.render_frame(style, words, active)
+    box = img.getchannel("A").point(lambda v: 255 if v > 8 else 0).getbbox()
+    if not box:
+        return Image.new("RGBA", (8, 8), (0, 0, 0, 0))
+    pad = 24
+    l, t, r, b = box
+    img = img.crop((max(0, l - pad), max(0, t - pad), min(img.width, r + pad), min(img.height, b + pad)))
+    return img.resize((max(1, round(img.width * scale)), max(1, round(img.height * scale))), Image.LANCZOS)
+
+
 def draw_safe_zones(img: Image.Image) -> Image.Image:
     out = img.convert("RGBA")
     layer = Image.new("RGBA", out.size, (0, 0, 0, 0))
@@ -120,6 +137,7 @@ def main() -> None:
         h = int(args.width * 1920 / 1080)
         frame.convert("RGB").resize((args.width, h), Image.LANCZOS).save(
             os.path.join(args.out, f"{name}.jpg"), quality=86)
+        plain_image(style, words).save(os.path.join(args.out, f"{name}.png"), optimize=True)
         print("preview", name)
 
 

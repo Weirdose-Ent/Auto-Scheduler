@@ -102,6 +102,21 @@ function FontPicker({ fonts, spec, onChange }: { fonts: FontFamily[]; spec: Line
   );
 }
 
+/** One part of the editor that opens and closes, with a short note of what it's set to. */
+function Section({ title, hint, open, children }: { title: string; hint?: React.ReactNode; open?: boolean; children: React.ReactNode }) {
+  return (
+    <details className="ed-section" open={open}>
+      <summary>
+        <span className="ed-section-title">{title}</span>
+        {hint && <span className="ed-section-hint">{hint}</span>}
+      </summary>
+      <div className="ed-section-body">{children}</div>
+    </details>
+  );
+}
+
+const Swatch = ({ c }: { c?: string }) => (c ? <i className="ed-swatch" style={{ background: c }} /> : null);
+
 /**
  * Change everything about a caption look (font, weight, size, words per row,
  * colours, highlight, outline, card, position) with a live preview, then save
@@ -113,9 +128,12 @@ export default function CaptionStyleEditor({
   onSaved,
   onDeleted,
   onClose,
+  plain,
 }: {
   group: Group;
   from: CaptionStyle;
+  /** Show the preview as just the words (true) or over a video frame. */
+  plain: boolean;
   onSaved: (s: CaptionStyle) => void;
   onDeleted: (id: string) => void;
   onClose: () => void;
@@ -155,7 +173,7 @@ export default function CaptionStyleEditor({
     timer.current = window.setTimeout(() => {
       const n = ++seq.current;
       api
-        .previewCaptionStyle(style)
+        .previewCaptionStyle(style, plain)
         .then((p) => {
           if (n !== seq.current) return;
           setPreview(p.image);
@@ -165,7 +183,7 @@ export default function CaptionStyleEditor({
         .catch((e) => n === seq.current && setError(String(e)));
     }, 220);
     return () => window.clearTimeout(timer.current);
-  }, [style]);
+  }, [style, plain]);
 
   const set = (patch: Style) => setStyle((s) => ({ ...(s ?? {}), ...patch }));
   const sub = (key: string, patch: Style) => setStyle((s) => ({ ...(s ?? {}), [key]: { ...((s ?? {})[key] ?? {}), ...patch } }));
@@ -200,25 +218,54 @@ export default function CaptionStyleEditor({
 
   const lines: Line[] = useMemo(() => (Array.isArray(style?.lines) ? style!.lines : []), [style]);
 
-  if (!style) return <div className="panel">{error ? <div className="banner error">{error}</div> : <p className="muted">Opening the style…</p>}</div>;
+  const head = (
+    <div className="ed-head">
+      <button className="link" onClick={onClose}>
+        ← All styles
+      </button>
+      <h2>Customise · {from.name}</h2>
+    </div>
+  );
+  if (!style)
+    return (
+      <div className="style-editor">
+        {head}
+        {error ? <div className="banner error">{error}</div> : <p className="muted">Opening the style…</p>}
+      </div>
+    );
+
+  const textHint = isBlock
+    ? `${lines.length} row style${lines.length === 1 ? "" : "s"}`
+    : `${style.font ?? "Montserrat"}${style.weight ? " " + style.weight : ""} · ${style.size ?? 90}px`;
+  const wordsHint = `${style.words_per_caption ?? 3} at a time`;
+  const colourHint = (
+    <>
+      <Swatch c={isBlock ? lines[0]?.color ?? style.color : style.color ?? "#FFFFFF"} />
+      {hl.mode && hl.mode !== "none" && <Swatch c={hl.color} />}
+      {hl.mode === "karaoke" ? "karaoke" : hl.mode === "box" ? "word on a box" : hl.mode === "color" ? "highlighted word" : "no highlight"}
+    </>
+  );
+  const outlineHint = [
+    (style.stroke?.width ?? 0) > 0 && !isBlock ? `${style.stroke.width}px outline` : null,
+    style.shadow?.enabled !== false && (style.shadow?.opacity ?? 0) > 0 ? "shadow" : null,
+    card !== "none" && !isBlock ? "card" : null,
+    isBlock && (style.panel?.opacity ?? 0) > 0 ? "dark fade" : null,
+  ]
+    .filter(Boolean)
+    .join(", ") || "none";
+  const posHint = `${Math.round((isBlock ? style.anchor_y ?? 0.5 : (style.anchor ?? [0.5, 0.68])[1]) * 100)}% down`;
 
   return (
-    <div className="panel style-editor">
-      <div className="row-between">
-        <h2>Customise · {from.name}</h2>
-        <button className="link" onClick={onClose}>
-          Close
-        </button>
-      </div>
-      <div className="ed-body">
-        <div className="ed-preview">
-          {preview ? <img src={preview} alt="Preview of the caption style" /> : <div className="ed-preview-blank">Drawing preview…</div>}
+    <div className="style-editor">
+      {head}
+      <div className={plain ? "ed-body plain" : "ed-body"}>
+        <div className={plain ? "ed-preview plain" : "ed-preview"}>
+          {preview ? <img src={preview} srcSet={plain ? `${preview} 2x` : undefined} alt="Preview of the caption style" /> : <div className="ed-preview-blank">Drawing preview…</div>}
           {missing && <small className="muted">“{missing}” isn't on this computer, so the preview uses Montserrat.</small>}
         </div>
         <div className="ed-controls">
           {!isBlock && (
-            <section>
-              <h3>Text</h3>
+            <Section title="Text" hint={textHint} open>
               <div className="ed-grid">
                 <FontPicker fonts={fonts} spec={style} onChange={(s) => set({ font: s.font, weight: s.weight })} />
                 <Num label="Size" value={style.size ?? 90} min={36} max={240} onChange={(v) => set({ size: v })} unit="px" />
@@ -242,12 +289,12 @@ export default function CaptionStyleEditor({
                   Bouncy letters (hand-lettered)
                 </label>
               </div>
-            </section>
+            </Section>
           )}
 
           {isBlock && (
-            <section>
-              <h3>Rows (each row has its own font)</h3>
+            <Section title="Rows" hint={textHint} open>
+              <small className="muted">Each row has its own font.</small>
               {lines.map((l, i) => (
                 <div className="ed-grid ed-row" key={i}>
                   <FontPicker fonts={fonts} spec={l} onChange={(s) => set({ lines: lines.map((x, j) => (j === i ? { ...x, font: s.font, weight: s.weight } : x)) })} />
@@ -275,11 +322,10 @@ export default function CaptionStyleEditor({
                   Add a row style
                 </button>
               )}
-            </section>
+            </Section>
           )}
 
-          <section>
-            <h3>Words</h3>
+          <Section title="Words" hint={wordsHint}>
             <div className="ed-grid">
               <Num label="Words on screen" value={style.words_per_caption ?? 3} min={1} max={10} onChange={(v) => set({ words_per_caption: v })} />
               <label className="field ed-field">
@@ -296,10 +342,9 @@ export default function CaptionStyleEditor({
               {!isBlock && <Num label="Rows at most" value={style.max_lines ?? 2} min={1} max={4} onChange={(v) => set({ max_lines: v })} />}
               <Num label="Characters at most" value={style.max_chars ?? 0} min={0} max={60} onChange={(v) => set({ max_chars: v })} unit={style.max_chars ? "" : " (no limit)"} />
             </div>
-          </section>
+          </Section>
 
-          <section>
-            <h3>Colour and highlight</h3>
+          <Section title="Colour and highlight" hint={colourHint}>
             <div className="ed-grid">
               {!isBlock && <Colour label="Text colour" value={style.color ?? "#FFFFFF"} onChange={(v) => set({ color: v, colors_cycle: undefined })} />}
               <label className="field ed-field">
@@ -316,10 +361,9 @@ export default function CaptionStyleEditor({
               {!isBlock && hl.mode && hl.mode !== "none" && <Num label="Highlighted word grows" value={hl.scale ?? 1} min={1} max={1.3} step={0.02} onChange={(v) => sub("highlight", { scale: v })} unit="×" />}
               {hl.mode === "karaoke" && <Num label="Words to come" value={hl.upcoming_opacity ?? 0.4} min={0.1} max={0.9} step={0.05} onChange={(v) => sub("highlight", { upcoming_opacity: v })} unit=" opacity" />}
             </div>
-          </section>
+          </Section>
 
-          <section>
-            <h3>Outline, shadow and background</h3>
+          <Section title="Outline, shadow and card" hint={outlineHint}>
             <div className="ed-grid">
               {!isBlock && (
                 <>
@@ -369,10 +413,9 @@ export default function CaptionStyleEditor({
                 </>
               )}
             </div>
-          </section>
+          </Section>
 
-          <section>
-            <h3>Position</h3>
+          <Section title="Position" hint={posHint}>
             <div className="ed-grid">
               {isBlock ? (
                 <Num label="Height on screen" value={style.anchor_y ?? 0.5} min={0.2} max={0.75} step={0.01} onChange={(v) => set({ anchor_y: v })} />
@@ -391,11 +434,11 @@ export default function CaptionStyleEditor({
               )}
             </div>
             <small className="muted">Captions always stay clear of the TikTok, Reels, Shorts and Facebook buttons.</small>
-          </section>
+          </Section>
         </div>
       </div>
       {error && <div className="banner error">{error}</div>}
-      <div className="options">
+      <div className="options ed-save">
         <label className="field narrow">
           <span>Style name</span>
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name this style" />

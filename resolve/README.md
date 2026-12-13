@@ -117,7 +117,7 @@ phrase. The images are kept in `caption images/` in the output folder.
   `scale`, `upcoming_opacity`}, `anchor` [x, y] (0–1 from top left), `max_width`, `max_lines`,
   `rotate`, `rotate_alternate`, `colors_cycle`. `left_block` adds `lines` (font per line),
   `words_per_line`, `panel` and `accent_bar`.
-- `python3 make_previews.py --out ../src/assets/captions` redraws the previews the app shows.
+- `python3 make_previews.py --out ../src/assets/captions` redraws the previews the app shows: `<name>.png` is just the words (transparent, cropped close; the picker shows these by default) and `<name>.jpg` the caption over a stand-in video frame.
 
 ## Caption styles (data from past shorts)
 
