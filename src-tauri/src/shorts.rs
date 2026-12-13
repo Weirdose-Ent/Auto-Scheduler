@@ -59,6 +59,17 @@ pub struct CaptionStyle {
     /// Preview image (data URL) for styles saved on this computer.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub preview: Option<String>,
+    /// Just the words, transparent and cropped close (data URL), for the plain view.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub preview_plain: Option<String>,
+}
+
+/// A saved preview image as a data URL.
+fn data_url(path: &Path) -> Option<String> {
+    let mime = if path.extension().is_some_and(|x| x == "png") { "image/png" } else { "image/jpeg" };
+    std::fs::read(path)
+        .ok()
+        .map(|b| format!("data:{mime};base64,{}", base64::Engine::encode(&base64::engine::general_purpose::STANDARD, b)))
 }
 
 #[derive(Debug, Deserialize)]
@@ -161,10 +172,9 @@ pub fn caption_styles_in(script_dir: &Path, custom_dir: &Path, group_name: &str)
     for p in custom {
         let Some(stem) = p.file_stem().and_then(|s| s.to_str()).map(str::to_string) else { continue };
         if let Some((name, description)) = read_style(&p) {
-            let preview = std::fs::read(p.with_extension("jpg"))
-                .ok()
-                .map(|b| format!("data:image/jpeg;base64,{}", base64::Engine::encode(&base64::engine::general_purpose::STANDARD, b)));
-            out.push(CaptionStyle { id: format!("custom/{stem}"), name, description, kind: "custom".into(), preview });
+            let preview = data_url(&p.with_extension("jpg"));
+            let preview_plain = data_url(&p.with_extension("png"));
+            out.push(CaptionStyle { id: format!("custom/{stem}"), name, description, kind: "custom".into(), preview, preview_plain });
         }
     }
     if let Some(p) = group_style(script_dir, group_name) {
@@ -175,12 +185,13 @@ pub fn caption_styles_in(script_dir: &Path, custom_dir: &Path, group_name: &str)
                 description: description.or_else(|| Some(format!("{group_name}'s own style, taken from past shorts."))),
                 kind: "group".into(),
                 preview: None,
+                preview_plain: None,
             });
         }
     }
     let house = script_dir.join("styles").join("default.json");
     if let Some((name, description)) = read_style(&house) {
-        out.push(CaptionStyle { id: "default".into(), name, description, kind: "house".into(), preview: None });
+        out.push(CaptionStyle { id: "default".into(), name, description, kind: "house".into(), preview: None, preview_plain: None });
     }
     let mut presets: Vec<PathBuf> = std::fs::read_dir(script_dir.join("styles").join("presets"))
         .map(|rd| rd.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.extension().is_some_and(|x| x == "json")).collect())
@@ -189,7 +200,7 @@ pub fn caption_styles_in(script_dir: &Path, custom_dir: &Path, group_name: &str)
     for p in presets {
         let Some(stem) = p.file_stem().and_then(|s| s.to_str()).map(str::to_string) else { continue };
         if let Some((name, description)) = read_style(&p) {
-            out.push(CaptionStyle { id: format!("presets/{stem}"), name, description, kind: "preset".into(), preview: None });
+            out.push(CaptionStyle { id: format!("presets/{stem}"), name, description, kind: "preset".into(), preview: None, preview_plain: None });
         }
     }
     out
@@ -356,31 +367,35 @@ pub async fn caption_fonts(app: AppHandle, state: State<'_, AppState>) -> Result
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StylePreview {
-    /// data:image/jpeg URL
+    /// data:image/jpeg URL (over a frame) or data:image/png URL (plain)
     pub image: String,
     pub missing_font: Option<String>,
 }
 
-async fn draw_preview(app: &AppHandle, state: &AppState, style: &Value, out: &Path) -> Result<Option<String>, String> {
+async fn draw_preview(app: &AppHandle, state: &AppState, style: &Value, out: &Path, plain: bool) -> Result<Option<String>, String> {
     let tmp = std::env::temp_dir().join(format!("auto-scheduler-style-{}.json", uuid::Uuid::new_v4()));
     std::fs::write(&tmp, serde_json::to_vec(style).unwrap()).map_err(|e| e.to_string())?;
-    let res = run_helper(app, state, vec!["caption_preview.py".into(), tmp.display().to_string(), out.display().to_string()]).await;
+    let mut args = vec!["caption_preview.py".into(), tmp.display().to_string(), out.display().to_string()];
+    if plain {
+        args.push("--plain".into());
+    }
+    let res = run_helper(app, state, args).await;
     let _ = std::fs::remove_file(&tmp);
     let info: Value = serde_json::from_str(res?.trim()).unwrap_or(Value::Null);
     Ok(info.get("missing_font").and_then(Value::as_str).map(str::to_string))
 }
 
-/// Draws the style over the sample frame, for the editor's live preview.
+/// Draws the style for the picker and the editor's live preview: over the
+/// sample frame, or with `plain` just the words (transparent, cropped close).
 #[tauri::command]
-pub async fn preview_caption_style(app: AppHandle, state: State<'_, AppState>, style: Value) -> Result<StylePreview, String> {
-    let out = std::env::temp_dir().join(format!("auto-scheduler-preview-{}.jpg", uuid::Uuid::new_v4()));
-    let missing_font = draw_preview(&app, &state, &style, &out).await?;
-    let bytes = std::fs::read(&out).map_err(|e| e.to_string())?;
+pub async fn preview_caption_style(app: AppHandle, state: State<'_, AppState>, style: Value, plain: Option<bool>) -> Result<StylePreview, String> {
+    let plain = plain.unwrap_or(false);
+    let ext = if plain { "png" } else { "jpg" };
+    let out = std::env::temp_dir().join(format!("auto-scheduler-preview-{}.{ext}", uuid::Uuid::new_v4()));
+    let missing_font = draw_preview(&app, &state, &style, &out, plain).await?;
+    let image = data_url(&out).ok_or("The preview wasn't drawn.")?;
     let _ = std::fs::remove_file(&out);
-    Ok(StylePreview {
-        image: format!("data:image/jpeg;base64,{}", base64::Engine::encode(&base64::engine::general_purpose::STANDARD, bytes)),
-        missing_font,
-    })
+    Ok(StylePreview { image, missing_font })
 }
 
 /// Saves an edited style under a name of the user's choosing (replacing one of
@@ -403,12 +418,12 @@ pub async fn save_caption_style(app: AppHandle, state: State<'_, AppState>, name
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let path = dir.join(format!("{slug}.json"));
     std::fs::write(&path, serde_json::to_vec_pretty(&style).unwrap()).map_err(|e| e.to_string())?;
-    let _ = draw_preview(&app, &state, &style, &path.with_extension("jpg")).await;
-    let preview = std::fs::read(path.with_extension("jpg"))
-        .ok()
-        .map(|b| format!("data:image/jpeg;base64,{}", base64::Engine::encode(&base64::engine::general_purpose::STANDARD, b)));
+    let _ = draw_preview(&app, &state, &style, &path.with_extension("jpg"), false).await;
+    let _ = draw_preview(&app, &state, &style, &path.with_extension("png"), true).await;
+    let preview = data_url(&path.with_extension("jpg"));
+    let preview_plain = data_url(&path.with_extension("png"));
     let description = style.get("description").and_then(Value::as_str).map(str::to_string);
-    Ok(CaptionStyle { id: format!("custom/{slug}"), name, description, kind: "custom".into(), preview })
+    Ok(CaptionStyle { id: format!("custom/{slug}"), name, description, kind: "custom".into(), preview, preview_plain })
 }
 
 #[tauri::command(async)]
@@ -417,6 +432,7 @@ pub fn delete_caption_style(state: State<AppState>, id: String) -> Result<(), St
     let slug = slug.ok_or("Only your own styles can be deleted.")?;
     let dir = custom_dir(&state);
     let _ = std::fs::remove_file(dir.join(format!("{slug}.jpg")));
+    let _ = std::fs::remove_file(dir.join(format!("{slug}.png")));
     std::fs::remove_file(dir.join(format!("{slug}.json"))).map_err(|e| e.to_string())
 }
 

@@ -207,7 +207,9 @@ export const api = {
   installPillow: () => invoke<void>("install_pillow"),
   captionStyleJson: (groupId: string, id: string) => invoke<Record<string, any>>("caption_style_json", { groupId, id }),
   captionFonts: () => invoke<FontFamily[]>("caption_fonts"),
-  previewCaptionStyle: (style: Record<string, any>) => invoke<{ image: string; missingFont?: string | null }>("preview_caption_style", { style }),
+  /** plain: just the words (transparent PNG, cropped close) instead of over a video frame. */
+  previewCaptionStyle: (style: Record<string, any>, plain = false) =>
+    invoke<{ image: string; missingFont?: string | null }>("preview_caption_style", { style, plain }),
   saveCaptionStyle: (name: string, style: Record<string, any>) => invoke<CaptionStyle>("save_caption_style", { name, style }),
   deleteCaptionStyle: (id: string) => invoke<void>("delete_caption_style", { id }),
   deleteGroup: (groupId: string) => invoke<void>("delete_group", { groupId }),
@@ -284,7 +286,7 @@ export type Team = { people: Person[]; projects: Project[]; postProjects: Record
 
 export type ShortsSettings = { scriptDir?: string | null; outDir?: string | null };
 export type ShortsCheck = { scriptFound: boolean; scriptDir?: string | null; resolve?: string | null; style?: string | null; python?: string | null; pillow?: boolean; problem?: string | null };
-export type CaptionStyle = { id: string; name: string; description?: string | null; kind: "group" | "house" | "preset" | "custom"; preview?: string };
+export type CaptionStyle = { id: string; name: string; description?: string | null; kind: "group" | "house" | "preset" | "custom"; preview?: string; previewPlain?: string };
 export type FontFamily = { family: string; styles: string[]; bundled: boolean; files?: Record<string, string> };
 export type ShortsRunOptions = { clips: string[]; noCaptions?: boolean; noReframe?: boolean; noRender?: boolean; language?: string; layout?: "auto" | "follow" | "wide"; captionStyle?: string };
 export type ShortClip = { source: string; name?: string | null; status: string; output?: string | null; srt?: string | null; error?: string | null; reframe?: string | null };

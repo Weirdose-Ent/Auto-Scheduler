@@ -5,14 +5,24 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { api, CaptionStyle, Group, ShortsCheck, ShortsReport, ShortsSettings } from "../api";
 import CaptionStyleEditor from "./CaptionStyleEditor";
 
-/** Preview images of the built-in caption styles, made by resolve/make_previews.py. */
+/** Preview images of the built-in caption styles, made by resolve/make_previews.py:
+ * <name>.jpg is the caption over a video frame, <name>.png just the words. */
 const PREVIEWS: Record<string, string> = Object.fromEntries(
-  Object.entries(import.meta.glob("../assets/captions/*.jpg", { eager: true, query: "?url", import: "default" })).map(([path, url]) => [
-    path.split("/").pop()!.replace(/\.jpg$/, ""),
+  Object.entries(import.meta.glob("../assets/captions/*.{jpg,png}", { eager: true, query: "?url", import: "default" })).map(([path, url]) => [
+    path.split("/").pop()!,
     url as string,
   ]),
 );
-const previewFor = (s: CaptionStyle) => s.preview ?? (s.kind === "group" || s.kind === "custom" ? undefined : PREVIEWS[s.id.replace(/^presets\//, "")]);
+const previewFor = (s: CaptionStyle, plain: boolean) => {
+  if (s.kind === "group" || s.kind === "custom") return (plain ? s.previewPlain : s.preview) ?? undefined;
+  return PREVIEWS[`${s.id.replace(/^presets\//, "")}.${plain ? "png" : "jpg"}`];
+};
+
+/** How caption previews are shown: just the words (default) or over a video frame. */
+const bgPref = {
+  get: () => localStorage.getItem("captionPreviewBg") === "video",
+  set: (video: boolean) => localStorage.setItem("captionPreviewBg", video ? "video" : "plain"),
+};
 
 const LANGS = [
   ["en", "English"],
@@ -195,73 +205,98 @@ export function ShortsSetup({ group }: { group: Group | null }) {
   );
 }
 
-/** A grid of caption looks with a preview of each; the pick is remembered per group. */
 /** Previews drawn on this computer, for looks that use its own fonts. Kept while the app runs. */
 const livePreviews: Record<string, Promise<string | null>> = {};
 
-function useLivePreviews(groupId: string, styles: CaptionStyle[]) {
+function useLivePreviews(groupId: string, styles: CaptionStyle[], plain: boolean) {
   const [images, setImages] = useState<Record<string, string>>({});
   useEffect(() => {
     let live = true;
     (async () => {
       for (const s of styles) {
-        if (previewFor(s)) continue;
-        const key = `${groupId}:${s.id}`;
+        if (previewFor(s, plain)) continue;
+        const key = `${groupId}:${s.id}:${plain ? "plain" : "video"}`;
         livePreviews[key] ??= api
           .captionStyleJson(groupId, s.id)
-          .then((json) => api.previewCaptionStyle(json))
+          .then((json) => api.previewCaptionStyle(json, plain))
           .then((p) => p.image)
           .catch(() => null);
         const img = await livePreviews[key];
         if (!live) return;
-        if (img) setImages((m) => ({ ...m, [s.id]: img }));
+        if (img) setImages((m) => ({ ...m, [key]: img }));
       }
     })();
     return () => {
       live = false;
     };
-  }, [groupId, styles]);
-  return images;
+  }, [groupId, styles, plain]);
+  return (s: CaptionStyle) => images[`${groupId}:${s.id}:${plain ? "plain" : "video"}`];
 }
 
-function CaptionStylePicker({
+const kindLabel = (s: CaptionStyle) =>
+  s.kind === "group" ? "group's own" : s.kind === "house" ? "house style" : s.kind === "custom" ? "yours" : null;
+
+/**
+ * Every caption look, big, like a font gallery: just the words on a plain
+ * card, or (with plain off) over a video frame. The pick is remembered per group.
+ */
+function CaptionStyleGallery({
   groupId,
   styles,
   value,
   onChange,
+  onCustomise,
+  plain,
   disabled,
 }: {
   groupId: string;
   styles: CaptionStyle[];
   value: string;
   onChange: (id: string) => void;
+  onCustomise: (id: string) => void;
+  plain: boolean;
   disabled?: boolean;
 }) {
-  const live = useLivePreviews(groupId, styles);
+  const live = useLivePreviews(groupId, styles, plain);
+  const ref = useRef<HTMLDivElement>(null);
+  // Bring the look in use into view when the gallery opens.
+  useEffect(() => {
+    ref.current?.querySelector(".style-card.on")?.scrollIntoView({ block: "nearest" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [styles.length > 0, plain]);
   return (
-    <div className="style-grid" role="radiogroup" aria-label="Caption style">
+    <div ref={ref} className={plain ? "style-gallery" : "style-gallery frames"} role="radiogroup" aria-label="Caption style">
       {styles.map((s) => {
-        const img = previewFor(s) ?? live[s.id];
+        const img = previewFor(s, plain) ?? live(s);
         const on = s.id === value;
+        const tag = kindLabel(s);
         return (
-          <button
-            key={s.id}
-            role="radio"
-            aria-checked={on}
-            className={on ? "style-tile on" : "style-tile"}
-            onClick={() => onChange(s.id)}
-            disabled={disabled}
-            title={s.description ?? s.name}
-            data-sound="select"
-          >
-            {img ? <img src={img} alt="" loading="lazy" /> : <span className="style-tile-blank">Aa</span>}
-            <span className="style-tile-name">
-              {s.name}
-              {s.kind === "group" && <small> · group's own</small>}
-              {s.kind === "house" && <small> · house</small>}
-              {s.kind === "custom" && <small> · yours</small>}
-            </span>
-          </button>
+          <div key={s.id} className={on ? "style-card on" : "style-card"}>
+            <button
+              role="radio"
+              aria-checked={on}
+              className="style-card-pick"
+              onClick={() => onChange(s.id)}
+              disabled={disabled}
+              data-sound="select"
+            >
+              <span className="style-card-name">
+                {s.name}
+                {tag && <small>{tag}</small>}
+              </span>
+              <span className="style-card-art">
+                {img ? (
+                  <img src={img} srcSet={plain ? `${img} 2x` : undefined} alt="" loading="lazy" />
+                ) : (
+                  <span className="style-card-blank">Drawing…</span>
+                )}
+              </span>
+              {s.description && <span className="style-card-desc">{s.description}</span>}
+            </button>
+            <button className="style-card-edit small" onClick={() => onCustomise(s.id)} disabled={disabled} title="Change the font, colours, words and position">
+              Customise
+            </button>
+          </div>
         );
       })}
     </div>
@@ -286,6 +321,7 @@ export default function Shorts({
   const [styleId, setStyleId] = useState(shortsPrefs.captionStyle(group.id));
   const [installing, setInstalling] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [plain, setPlain] = useState(!bgPref.get());
   const [layout, setLayout] = useState<"auto" | "follow" | "wide" | "centre">("auto");
   const [running, setRunning] = useState(false);
   const [log, setLog] = useState<string[]>([]);
@@ -293,6 +329,7 @@ export default function Shorts({
   const [error, setError] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const logRef = useRef<HTMLPreElement>(null);
+  const sideRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     // Use the launch-time check; only run it now if it hasn't finished yet.
@@ -313,6 +350,11 @@ export default function Shorts({
   useEffect(() => {
     logRef.current?.scrollTo(0, logRef.current.scrollHeight);
   }, [log]);
+  // Opening or closing the editor starts the caption panel at its top.
+  useEffect(() => {
+    sideRef.current?.scrollTo(0, 0);
+    if (editing) sideRef.current?.scrollIntoView({ block: "nearest" });
+  }, [editing]);
 
   async function pickClips() {
     const picked = await open({ multiple: true, filters: [{ name: "Video", extensions: ["mp4", "mov", "m4v", "mkv", "mxf"] }] });
@@ -415,6 +457,8 @@ export default function Shorts({
         </div>
       )}
 
+      <div className={captions && styles.length > 0 ? "shorts-layout" : "shorts-layout single"}>
+      <div className="shorts-main">
       <div className="panel">
         <h2>Clips</h2>
         {clips.length === 0 ? (
@@ -480,56 +524,6 @@ export default function Shorts({
         )}
       </div>
 
-      {captions && styles.length > 0 && (
-        <div className="panel">
-          <div className="row-between">
-            <h2>Caption style</h2>
-            <button onClick={() => setEditing(true)} disabled={running || !chosen || editing}>
-              Customise this style…
-            </button>
-          </div>
-          {chosen && <p className="muted">{chosen.description}</p>}
-          <CaptionStylePicker
-            groupId={group.id}
-            styles={styles}
-            value={chosen?.id ?? ""}
-            disabled={running}
-            onChange={(id) => {
-              setStyleId(id);
-              shortsPrefs.setCaptionStyle(group.id, id);
-            }}
-          />
-          {needsPillow && (
-            <div className="banner warn row-between">
-              <span>This look needs a small free add-on for Python (Pillow). Without it you get plain captions.</span>
-              <button className="small" onClick={installPillow} disabled={installing}>
-                {installing ? "Installing…" : "Install it"}
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-
-      {captions && editing && chosen && (
-        <CaptionStyleEditor
-          key={chosen.id}
-          group={group}
-          from={chosen}
-          onClose={() => setEditing(false)}
-          onSaved={(saved) => {
-            setStyles((all) => [saved, ...all.filter((x) => x.id !== saved.id)]);
-            setStyleId(saved.id);
-            shortsPrefs.setCaptionStyle(group.id, saved.id);
-            setEditing(false);
-          }}
-          onDeleted={(id) => {
-            setStyles((all) => all.filter((x) => x.id !== id));
-            setStyleId("");
-            setEditing(false);
-          }}
-        />
-      )}
-
       {report && (
         <div className="panel">
           <h2>Results</h2>
@@ -572,6 +566,80 @@ export default function Shorts({
           </ul>
         </div>
       )}
+      </div>
+
+      {captions && styles.length > 0 && (
+        <aside ref={sideRef} className="panel caption-side" aria-label="Caption style">
+          {editing && chosen ? (
+            <CaptionStyleEditor
+              key={chosen.id}
+              group={group}
+              from={chosen}
+              plain={plain}
+              onClose={() => setEditing(false)}
+              onSaved={(saved) => {
+                setStyles((all) => [saved, ...all.filter((x) => x.id !== saved.id)]);
+                setStyleId(saved.id);
+                shortsPrefs.setCaptionStyle(group.id, saved.id);
+                setEditing(false);
+              }}
+              onDeleted={(id) => {
+                setStyles((all) => all.filter((x) => x.id !== id));
+                setStyleId("");
+                setEditing(false);
+              }}
+            />
+          ) : (
+            <>
+              <div className="row-between">
+                <h2>Caption style</h2>
+                <div className="segmented" role="group" aria-label="Preview background">
+                  <button className={plain ? "on" : ""} aria-pressed={plain} onClick={() => (setPlain(true), bgPref.set(false))}>
+                    Just the words
+                  </button>
+                  <button className={plain ? "" : "on"} aria-pressed={!plain} onClick={() => (setPlain(false), bgPref.set(true))}>
+                    On a video
+                  </button>
+                </div>
+              </div>
+              {chosen && (
+                <p className="muted caption-side-chosen">
+                  Using <strong>{chosen.name}</strong>. Pick another below, or{" "}
+                  <button className="link" onClick={() => setEditing(true)} disabled={running}>
+                    customise it
+                  </button>
+                  .
+                </p>
+              )}
+              {needsPillow && (
+                <div className="banner warn row-between">
+                  <span>This look needs a small free add-on for Python (Pillow). Without it you get plain captions.</span>
+                  <button className="small" onClick={installPillow} disabled={installing}>
+                    {installing ? "Installing…" : "Install it"}
+                  </button>
+                </div>
+              )}
+              <CaptionStyleGallery
+                groupId={group.id}
+                styles={styles}
+                value={chosen?.id ?? ""}
+                plain={plain}
+                disabled={running}
+                onChange={(id) => {
+                  setStyleId(id);
+                  shortsPrefs.setCaptionStyle(group.id, id);
+                }}
+                onCustomise={(id) => {
+                  setStyleId(id);
+                  shortsPrefs.setCaptionStyle(group.id, id);
+                  setEditing(true);
+                }}
+              />
+            </>
+          )}
+        </aside>
+      )}
+      </div>
     </section>
   );
 }
