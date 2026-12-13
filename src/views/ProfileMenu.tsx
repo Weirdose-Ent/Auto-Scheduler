@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { api, PolicyStatus } from "../api";
+import { checkForUpdate, installAndRestart, useUpdate } from "../lib/updater";
 
 function initials(name: string) {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -37,6 +38,19 @@ export default function ProfileMenu({ settingsOpen, onSettings }: { settingsOpen
   }, [open]);
 
   const name = status?.last?.name ?? "You";
+  const { state: upd, version } = useUpdate();
+  const updLine =
+    upd.kind === "checking"
+      ? "Checking…"
+      : upd.kind === "downloading"
+        ? `Downloading ${upd.version}${upd.percent !== null ? ` (${upd.percent}%)` : ""}…`
+        : upd.kind === "ready"
+          ? `Version ${upd.version} is ready. Click to restart.`
+          : upd.kind === "latest"
+            ? "You're on the latest version."
+            : upd.kind === "error"
+              ? upd.message
+              : "Check for updates";
 
   return (
     <div className="profile" ref={ref}>
@@ -51,6 +65,18 @@ export default function ProfileMenu({ settingsOpen, onSettings }: { settingsOpen
             }}
           >
             Settings
+          </button>
+          <button
+            role="menuitem"
+            className="menu-item menu-stack"
+            disabled={upd.kind === "checking" || upd.kind === "downloading"}
+            onClick={() => (upd.kind === "ready" ? installAndRestart() : checkForUpdate({ quiet: false }))}
+          >
+            {upd.kind === "ready" ? "Restart to update" : "Updates"}
+            <small className="menu-sub">
+              {version ? `Version ${version} · ` : ""}
+              {updLine}
+            </small>
           </button>
           <button role="menuitem" className="menu-item" aria-expanded={showPolicies} onClick={() => setShowPolicies((v) => !v)}>
             Policies

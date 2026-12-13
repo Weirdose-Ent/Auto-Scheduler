@@ -12,6 +12,8 @@ import Shorts, { warmShortsCheck } from "./views/Shorts";
 import Settings, { SettingsArea } from "./views/Settings";
 import Timeline from "./views/Timeline";
 import Todos from "./views/Todos";
+import UpdateBanner from "./views/UpdateBanner";
+import { startUpdateChecks } from "./lib/updater";
 
 type View = "schedule" | "shorts" | "todo" | "timeline" | "analytics" | "research" | "settings";
 
@@ -98,6 +100,11 @@ export default function App() {
     if (policyOk && activeId) warmShortsCheck(activeId).catch(() => {});
   }, [policyOk, activeId]);
 
+  // Look for a newer version in the background (GitHub Releases), once the app is open.
+  useEffect(() => {
+    if (policyOk) startUpdateChecks();
+  }, [policyOk]);
+
   if (policyOk === null) return null;
   if (!policyOk) return <PolicyGate onAccepted={() => setPolicyOk(true)} />;
 
@@ -133,6 +140,7 @@ export default function App() {
         <ProfileMenu settingsOpen={view === "settings"} onSettings={() => openSettings("groups")} />
       </aside>
       <main className="content">
+        <UpdateBanner />
         {active && <ReauthBanner key={active.id} group={active} />}
         {view === "settings" && <Settings groups={groups} onChanged={reloadGroups} activeId={activeId} initialArea={settingsArea} />}
         {view === "shorts" && active && (
