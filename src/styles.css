@@ -579,3 +579,9 @@ details.team-only[open] { background: var(--surface); border-radius: var(--radiu
 .ed-colour-row input[type="color"] { width: 40px; height: 36px; padding: 2px; flex: none; cursor: pointer; }
 .ed-check { align-self: center; }
 @media (max-width: 760px) { .style-editor .ed-body { grid-template-columns: 1fr; } .ed-preview { position: static; max-width: 220px; } }
+
+/* Update ready banner + profile menu version line */
+.update-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.update-banner .primary { white-space: nowrap; }
+.menu-item.menu-stack { flex-direction: column; align-items: flex-start; }
+.menu-item small.menu-sub { font-weight: 400; opacity: 0.7; margin-top: 2px; font-size: 12px; }
