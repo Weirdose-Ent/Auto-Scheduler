@@ -7,7 +7,7 @@
   "min_frames": 6,
   "layout": "lines",
   "words_per_caption": 1,
-  "case": "as-is",
+  "case": "upper",
   "font": "Gluten",
   "size": 118,
   "color": "#FFFFFF",
