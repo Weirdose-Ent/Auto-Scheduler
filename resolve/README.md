@@ -26,7 +26,7 @@ py -3 shorts_pipeline.py --style styles/presets/chivo-mono-hook.json --out "D:\S
 python3 shorts_pipeline.py --style styles/default.json --out ~/Movies/Shorts --folder ~/Movies/Footage
 ```
 
-Each run makes a new Resolve project (`Auto Scheduler Shorts <date time>`, or `--project`),
+Each run makes a new Resolve project (`Daily Dose Shorts <date time>`, or `--project`),
 so nothing in existing projects is touched. For each clip you get:
 
 - `<name> - 9x16.mp4`: the finished short

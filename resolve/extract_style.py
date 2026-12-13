@@ -12,7 +12,7 @@ Only reads: it never changes or saves the project.
         --group mygroup --name "Font Name Look" --out styles/mygroup.json
 
 One style per group: never mix timelines from different groups' projects in one
-style (the Auto Scheduler keeps each group's data separate).
+style (the Daily Dose keeps each group's data separate).
 """
 
 from __future__ import annotations

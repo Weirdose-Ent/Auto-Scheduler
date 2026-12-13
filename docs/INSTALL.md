@@ -1,4 +1,4 @@
-# Installing Auto Scheduler (for the team)
+# Installing Daily Dose (for the team)
 
 About ten minutes. Ask Leon for anything marked *from Leon*.
 
@@ -7,13 +7,21 @@ About ten minutes. Ask Leon for anything marked *from Leon*.
 From the latest build on GitHub (Actions → "Build desktop app" → newest green run → Artifacts),
 or a release on the Releases page:
 
-- **Windows:** `Auto Scheduler_<version>_x64-setup.exe`. Run it. If SmartScreen warns,
+- **Windows:** `Daily Dose_<version>_x64-setup.exe`. Run it. If SmartScreen warns,
   choose *More info → Run anyway*.
-- **Mac (Apple Silicon or Intel):** the `.dmg`. Drag Auto Scheduler into Applications.
+- **Mac (Apple Silicon or Intel):** the `.dmg`. Drag Daily Dose into Applications.
   The app isn't signed yet, so the first time **right-click it → Open → Open**. After
   that it opens normally.
 
 Installing a newer version over the top keeps your settings.
+
+**Had the app when it was called Auto Scheduler?** Daily Dose installs next to it
+instead of over it. Your group, settings and passwords carry over by themselves.
+1. Quit Auto Scheduler (tray / menu bar icon → Quit) and install Daily Dose.
+2. Remove the old one. Windows: Settings → Apps → Auto Scheduler → Uninstall, and
+   **leave "Delete the application data" unticked** (both names share that data).
+   Mac: drag Auto Scheduler from Applications to the Bin.
+3. If you used *Open at login*, turn it on again in Daily Dose's Settings.
 
 ## 2. First launch
 
@@ -54,7 +62,7 @@ Settings → Phone site, and it keeps the site up to date.
   Scheduled posts still go out once it's back.
 - **Banner about an account's sign-in**: reconnect that account in Postiz, then press
   *Reconnected* on the banner.
-- **Mac says the app is damaged**: run `xattr -cr "/Applications/Auto Scheduler.app"`
+- **Mac says the app is damaged**: run `xattr -cr "/Applications/Daily Dose.app"`
   in Terminal, then open it again.
 
 ## Credits
