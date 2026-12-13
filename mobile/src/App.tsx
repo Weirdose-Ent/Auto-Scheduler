@@ -50,7 +50,7 @@ function GroupPicker() {
   }, []);
   return (
     <div className="page picker">
-      <h1>Auto Scheduler</h1>
+      <h1>Daily Dose</h1>
       <p className="muted">View-only. Make changes in the desktop app.</p>
       {groups === null && <p className="muted">Loading…</p>}
       {groups?.length === 0 && (
@@ -104,7 +104,7 @@ function GroupView({ groupId, tab }: { groupId: string; tab: Tab }) {
       <header className="top">
         <div className="top-row">
           <a href="#/" className="group-name" aria-label="Switch group">
-            {snap?.group.name ?? (groupId === "demo" ? "Demo" : "Auto Scheduler")}
+            {snap?.group.name ?? (groupId === "demo" ? "Demo" : "Daily Dose")}
           </a>
           <button className="icon-btn" onClick={refresh} disabled={loading} aria-label="Reload">
             <svg viewBox="0 0 24 24" className={loading ? "spin" : ""}>

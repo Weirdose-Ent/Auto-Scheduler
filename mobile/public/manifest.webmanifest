@@ -1,6 +1,6 @@
 {
-  "name": "Auto Scheduler",
-  "short_name": "Scheduler",
+  "name": "Daily Dose",
+  "short_name": "Daily Dose",
   "description": "View-only schedule, To-Do list, Timeline and analytics for the team.",
   "start_url": "./",
   "scope": "./",

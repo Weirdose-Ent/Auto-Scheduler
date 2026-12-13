@@ -71,10 +71,10 @@ pub fn build(snap: &Snapshot, team: &Team, now: DateTime<Utc>) -> String {
     let project = |id: &Option<String>| id.as_deref().and_then(|p| team.projects.iter().find(|x| x.id == p)).map(|p| p.name.clone());
     add("BEGIN:VCALENDAR".into());
     add("VERSION:2.0".into());
-    add("PRODID:-//Weirdose//Auto Scheduler//EN".into());
+    add("PRODID:-//Weirdose//Daily Dose//EN".into());
     add("CALSCALE:GREGORIAN".into());
     add("METHOD:PUBLISH".into());
-    add(format!("X-WR-CALNAME:{}", esc(&format!("{} · Auto Scheduler", snap.group.name))));
+    add(format!("X-WR-CALNAME:{}", esc(&format!("{} · Daily Dose", snap.group.name))));
     add(format!("X-WR-CALDESC:{}", esc("Posts, Timeline and To-Dos. Read-only: change things in the app.")));
     add("REFRESH-INTERVAL;VALUE=DURATION:PT1H".into());
     add("X-PUBLISHED-TTL:PT1H".into());

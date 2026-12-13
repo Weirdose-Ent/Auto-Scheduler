@@ -93,7 +93,7 @@ function ThemesAccess() {
         />
         Open from anywhere with {SHORTCUT_LABEL}
       </label>
-      <p className="note">Closing the window keeps Auto Scheduler in the menu bar / system tray. Use Quit from its icon to close it fully.</p>
+      <p className="note">Closing the window keeps Daily Dose in the menu bar / system tray. Use Quit from its icon to close it fully.</p>
       {msg && <div className="banner error">{msg}</div>}
     </div>
   );
@@ -399,7 +399,7 @@ function JoinGroup({
 
   return (
     <div className="panel join">
-      <h2>{first ? "Welcome to Auto Scheduler" : "Add a group"}</h2>
+      <h2>{first ? "Welcome to Daily Dose" : "Add a group"}</h2>
       <p className="muted">Paste the invite code and passcode you were sent. Everything else is set up for you.</p>
       <label className="field">
         <span>Invite code</span>

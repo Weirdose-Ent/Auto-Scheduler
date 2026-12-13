@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Auto Scheduler shorts pipeline for DaVinci Resolve Studio.
+"""Daily Dose shorts pipeline for DaVinci Resolve Studio.
 
 Turns landscape clips into captioned 1080x1920 shorts, unattended:
 
@@ -238,7 +238,7 @@ class Pipeline:
     # -- project ---------------------------------------------------------
     def open_project(self, first_clip_fps: float | None) -> None:
         stamp = _dt.datetime.now().strftime("%Y-%m-%d %H%M")
-        base = self.args.project or f"Auto Scheduler Shorts {stamp}"
+        base = self.args.project or f"Daily Dose Shorts {stamp}"
         name, n = base, 2
         project = self.pm.CreateProject(name)
         while not project and n < 50:
@@ -661,7 +661,7 @@ def parse_args(argv=None):
     ap.add_argument("--folder", help="Convert every video in this folder too.")
     ap.add_argument("--out", required=True, help="Folder for the finished shorts, .srt files and report.json.")
     ap.add_argument("--style", help="Caption style JSON for the group (default: styles/default.json).")
-    ap.add_argument("--project", help="Resolve project name (default: 'Auto Scheduler Shorts <date time>').")
+    ap.add_argument("--project", help="Resolve project name (default: 'Daily Dose Shorts <date time>').")
     ap.add_argument("--language", default="en", help="Speech language: en, fr, de, es, it, pt, nl or auto.")
     ap.add_argument("--render-preset", default="", help="Resolve render preset to start from, e.g. 'Shorts 30M'.")
     ap.add_argument("--suffix", default=" - 9x16", help="Added to each output file name.")
