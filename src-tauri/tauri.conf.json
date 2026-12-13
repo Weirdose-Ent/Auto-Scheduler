@@ -37,7 +37,10 @@
     "resources": {
       "../resolve/*.py": "resolve/",
       "../resolve/README.md": "resolve/README.md",
-      "../resolve/styles/*.json": "resolve/styles/"
+      "../resolve/styles/*.json": "resolve/styles/",
+      "../resolve/styles/presets/*.json": "resolve/styles/presets/",
+      "../resolve/fonts/*.ttf": "resolve/fonts/",
+      "../resolve/fonts/licenses/*": "resolve/fonts/licenses/"
     },
     "macOS": {
       "minimumSystemVersion": "11.0"

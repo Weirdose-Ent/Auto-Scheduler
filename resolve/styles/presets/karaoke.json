@@ -1,0 +1,38 @@
+{
+  "name": "Karaoke",
+  "description": "A short sentence on a soft dark card; words light up as they're said, words still to come are dimmed.",
+  "group": null,
+  "mode": "overlay",
+  "remove_punctuation": true,
+  "min_frames": 6,
+  "layout": "lines",
+  "words_per_caption": 6,
+  "max_chars": 30,
+  "case": "as-is",
+  "font": "Montserrat-ExtraBold.ttf",
+  "size": 74,
+  "color": "#FFFFFF",
+  "box": {
+    "color": "#000000",
+    "opacity": 0.5,
+    "radius": 30,
+    "pad": [
+      38,
+      26
+    ]
+  },
+  "highlight": {
+    "mode": "karaoke",
+    "color": "#FFFFFF",
+    "upcoming_opacity": 0.4
+  },
+  "anchor": [
+    0.5,
+    0.67
+  ],
+  "max_width": 0.74,
+  "max_lines": 2,
+  "line_spacing": 1.12,
+  "fallback_font": "Poppins",
+  "fallback_font_style": "Bold"
+}

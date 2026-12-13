@@ -1,0 +1,33 @@
+{
+  "name": "Gochi Hand",
+  "description": "From your credits and handles: Gochi Hand in white lower case, a few words at a time, with a soft shadow.",
+  "group": null,
+  "mode": "overlay",
+  "min_frames": 6,
+  "layout": "lines",
+  "words_per_caption": 3,
+  "max_chars": 20,
+  "case": "lower",
+  "remove_punctuation": true,
+  "font": "Gochi Hand",
+  "weight": "Regular",
+  "size": 120,
+  "color": "#FFFFFF",
+  "shadow": {
+    "opacity": 0.55,
+    "offset": [
+      0,
+      5
+    ],
+    "blur": 10
+  },
+  "anchor": [
+    0.5,
+    0.68
+  ],
+  "max_width": 0.8,
+  "max_lines": 2,
+  "line_spacing": 1.0,
+  "fallback_font": "Poppins",
+  "fallback_font_style": "Regular"
+}

@@ -1,0 +1,32 @@
+{
+  "name": "Editorial",
+  "description": "Calm, film-like: a serif italic in sentence case with punctuation kept and a soft shadow, a full line at a time.",
+  "group": null,
+  "mode": "overlay",
+  "remove_punctuation": false,
+  "min_frames": 6,
+  "layout": "lines",
+  "words_per_caption": 7,
+  "max_chars": 36,
+  "case": "as-is",
+  "font": "InstrumentSerif-Italic.ttf",
+  "size": 96,
+  "color": "#FFFFFF",
+  "shadow": {
+    "opacity": 0.75,
+    "offset": [
+      0,
+      3
+    ],
+    "blur": 14
+  },
+  "anchor": [
+    0.5,
+    0.7
+  ],
+  "max_width": 0.78,
+  "max_lines": 2,
+  "line_spacing": 1.0,
+  "fallback_font": "Poppins",
+  "fallback_font_style": "Bold"
+}

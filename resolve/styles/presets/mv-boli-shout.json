@@ -1,0 +1,41 @@
+{
+  "name": "MV Boli Shout",
+  "description": "From \"OUT NOW!\": MV Boli in white capitals, two words at a time, punctuation kept. Uses Permanent Marker where MV Boli isn't installed (Macs).",
+  "group": null,
+  "mode": "overlay",
+  "min_frames": 6,
+  "layout": "lines",
+  "words_per_caption": 2,
+  "max_chars": 14,
+  "case": "upper",
+  "remove_punctuation": false,
+  "font": "MV Boli",
+  "weight": "Regular",
+  "stand_in": "PermanentMarker-Regular.ttf",
+  "size": 120,
+  "color": "#FFFFFF",
+  "stroke": {
+    "color": "#000000",
+    "width": 6
+  },
+  "shadow": {
+    "opacity": 0.5,
+    "offset": [
+      0,
+      8
+    ],
+    "blur": 6
+  },
+  "highlight": {
+    "mode": "color",
+    "color": "#FFD60A"
+  },
+  "anchor": [
+    0.5,
+    0.62
+  ],
+  "max_width": 0.8,
+  "max_lines": 2,
+  "fallback_font": "MV Boli",
+  "fallback_font_style": "Regular"
+}
