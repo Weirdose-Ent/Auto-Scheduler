@@ -94,16 +94,43 @@ def word_width(text: str, f: ImageFont.FreeTypeFont, tracking: float = 0) -> flo
 
 
 def draw_word(draw: ImageDraw.ImageDraw, x: float, baseline: float, text: str, f, fill,
-              stroke: int = 0, stroke_fill=None, tracking: float = 0) -> None:
+              stroke: int = 0, stroke_fill=None, tracking: float = 0, bounce: dict | None = None) -> None:
     kw = {"font": f, "fill": fill, "anchor": "ls"}
     if stroke:
         kw.update(stroke_width=int(stroke), stroke_fill=stroke_fill)
+    if bounce:
+        _draw_bouncy(draw, x, baseline, text, f, kw, tracking, bounce)
+        return
     if not tracking:
         draw.text((x, baseline), text, **kw)
         return
     for ch in text:
         draw.text((x, baseline), ch, **kw)
         x += f.getlength(ch) + tracking
+
+
+def _draw_bouncy(draw, x, baseline, text, f, kw, tracking, bounce: dict) -> None:
+    """Hand-lettered look: each letter tilted and lifted a little differently.
+    The wobble comes from the word and letter, so a word looks the same in every
+    frame it's on screen."""
+    import random
+
+    angle = float(bounce.get("angle", 6))
+    lift = float(bounce.get("lift", 0.06)) * f.size
+    pad = int(kw.get("stroke_width", 0)) + int(f.size * 0.3)
+    ascent, descent = f.getmetrics()
+    canvas = draw._image
+    for i, ch in enumerate(text):
+        w = f.getlength(ch)
+        if ch.strip():
+            rnd = random.Random(f"{text.lower()}:{i}")
+            cw, chh = int(w + 2 * pad), int(ascent + descent + 2 * pad)
+            tile = Image.new("RGBA", (cw, chh), (0, 0, 0, 0))
+            ImageDraw.Draw(tile).text((pad, pad + ascent), ch, **kw)
+            tile = tile.rotate(rnd.uniform(-angle, angle), resample=Image.BICUBIC, center=(cw / 2, pad + ascent * 0.6))
+            dy = rnd.uniform(-lift, lift)
+            canvas.alpha_composite(tile, (int(round(x - pad)), int(round(baseline - ascent - pad + dy))))
+        x += w + tracking
 
 
 def rounded_box(draw: ImageDraw.ImageDraw, box, radius: int, fill) -> None:
@@ -271,7 +298,7 @@ def _lines_layout(style: dict, words: list[str], active: int | None, seq: int, s
             else:
                 fill = rgba(hl.get("color", "#FFD60A"))
         word_sw = 0 if (is_active and mode == "box" and not hl.get("keep_stroke")) else sw
-        draw_word(td, wx, baseline, word, wf, fill, word_sw, sfill, tracking)
+        draw_word(td, wx, baseline, word, wf, fill, word_sw, sfill, tracking, style.get("bounce"))
 
     angle = float(style.get("rotate", 0))
     if style.get("rotate_alternate"):
@@ -350,7 +377,7 @@ def _left_block_layout(style: dict, words: list[str], active: int | None, seq: i
             if i == active and mode in ("color", "karaoke"):
                 fill = rgba(hl.get("color", "#C6FF3D"))
             draw_word(td, x, baseline, t, f, fill, int(spec.get("stroke", 0)),
-                      rgba(spec.get("stroke_color", "#000000")), r["tracking"])
+                      rgba(spec.get("stroke_color", "#000000")), r["tracking"], spec.get("bounce") or style.get("bounce"))
             x += word_width(t, f, r["tracking"]) + space
         y = baseline + gap
     if accent:

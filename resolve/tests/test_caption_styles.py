@@ -99,6 +99,14 @@ class RenderTests(unittest.TestCase):
         f = caption_render.font("Poppins", 50, "Black")
         self.assertEqual(f.getname(), ("Poppins", "Black"))
 
+    def test_letter_bounce_is_the_same_every_frame(self):
+        s = caption_styles.load(os.path.join(caption_styles.STYLES, "presets", "classic-highlight.json"))
+        s = dict(s, bounce={"angle": 7, "lift": 0.07})
+        a = caption_render.render_frame(s, ["nobody", "tells"], 0)
+        b = caption_render.render_frame(s, ["nobody", "tells"], 0)
+        self.assertEqual(a.tobytes(), b.tobytes())
+        self.assertIsNotNone(a.getbbox())
+
     def test_one_image_per_word_for_highlight_styles(self):
         phrases = build_phrases([("one two three four", 0, 40)], words_per_caption=2)
         hl = caption_styles.load(os.path.join(caption_styles.STYLES, "presets", "classic-highlight.json"))
