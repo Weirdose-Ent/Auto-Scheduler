@@ -16,8 +16,8 @@ Turns landscape clips into captioned 1080x1920 shorts, unattended:
 Needs DaVinci Resolve Studio 19.1 or newer (Smart Reframe and the subtitle
 API are Studio features) and Python 3.8+.
 
-    python shorts_pipeline.py --style styles/presets/adelia-pop.json --out D:/Shorts clip1.mp4 clip2.mp4
-    python shorts_pipeline.py --style styles/presets/adelia-pop.json --out D:/Shorts --folder D:/Footage
+    python shorts_pipeline.py --style styles/presets/chivo-mono-hook.json --out D:/Shorts clip1.mp4 clip2.mp4
+    python shorts_pipeline.py --style styles/presets/chivo-mono-hook.json --out D:/Shorts --folder D:/Footage
 
 Run with --help for every option.
 """

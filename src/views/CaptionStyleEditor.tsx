@@ -237,6 +237,10 @@ export default function CaptionStyleEditor({
                   <input type="checkbox" checked={!!style.remove_punctuation} onChange={(e) => set({ remove_punctuation: e.target.checked })} />
                   Hide punctuation
                 </label>
+                <label className="check ed-check">
+                  <input type="checkbox" checked={!!style.bounce} onChange={(e) => set({ bounce: e.target.checked ? { angle: 7, lift: 0.07 } : undefined })} />
+                  Bouncy letters (hand-lettered)
+                </label>
               </div>
             </section>
           )}

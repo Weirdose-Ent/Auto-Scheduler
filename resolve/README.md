@@ -20,7 +20,7 @@ in the vault plan.
 
 ```sh
 # Windows
-py -3 shorts_pipeline.py --style styles/presets/adelia-pop.json --out "D:\Shorts\out" "D:\Footage\clip1.mp4" "D:\Footage\clip2.mp4"
+py -3 shorts_pipeline.py --style styles/presets/chivo-mono-hook.json --out "D:\Shorts\out" "D:\Footage\clip1.mp4" "D:\Footage\clip2.mp4"
 
 # macOS
 python3 shorts_pipeline.py --style styles/default.json --out ~/Movies/Shorts --folder ~/Movies/Footage
@@ -68,7 +68,7 @@ per group on each computer. From the command line pass the file: `--style styles
 
 | Look | File | What it does |
 |---|---|---|
-| House | `styles/default.json` | One word at a time in a brush script, white with a green outline, low in the frame (from past shorts) |
+| Gluten Pop (house) | `styles/default.json` | From past videos: Gluten Bold with bouncy letters, one word, white with a green outline, low in the frame |
 | Classic highlight | `presets/classic-highlight.json` | Bold capitals, 3 words, bottom centre; the spoken word turns yellow and grows |
 | Left block | `presets/left-block.json` | Lines stacked down the left over a dark fade, a different font per line |
 | Karaoke | `presets/karaoke.json` | A short sentence on a dark card; spoken words light up, the rest are dimmed |
@@ -77,11 +77,10 @@ per group on each computer. From the command line pass the file: `--style styles
 | Editorial | `presets/editorial.json` | Serif italic, sentence case with punctuation, soft shadow |
 | Label | `presets/label.json` | Lower-case typewriter text on white tags; spoken word in red |
 | Marker | `presets/marker.json` | Hand-drawn marker capitals, tilted; spoken word in pink |
-| ADELIA Pop | `presets/adelia-pop.json` | From past videos: ADELIA, one word, white with green outline (stand-in: Kaushan Script) |
 | Chivo Mono Hook | `presets/chivo-mono-hook.json` | From past hook titles: Chivo Mono Bold, lower case, near the top |
 | Poppins Subtitle | `presets/poppins-subtitle.json` | Lower case, two rows of three words, commas kept |
 | Poppins Clean | `presets/poppins-clean.json` | From profile cards: Poppins SemiBold, white, pink glow |
-| Nordic Whimsy Script | `presets/nordic-whimsy-script.json` | From credits: Nordic Whimsy lower case (stand-in: Kaushan Script) |
+| Gochi Hand | `presets/gochi-hand.json` | From credits and handles: Gochi Hand, white lower case |
 | MV Boli Shout | `presets/mv-boli-shout.json` | From "OUT NOW!": MV Boli capitals (stand-in: Permanent Marker) |
 
 Looks are named after their font, not after people. **Customise this style…** in Make shorts
@@ -93,8 +92,10 @@ Saved styles go in the app's data folder (`caption-styles/`), so app updates kee
 `font` can be a file in `fonts/` or a family name with an optional `weight`
 (`"font": "Chivo Mono", "weight": "Black"`); `font_index.py` finds families in `fonts/` and the
 computer's font folders, variable fonts included. A font that isn't on a teammate's computer
-uses the style's `stand_in` (a font that ships with the app). ADELIA, Nordic Whimsy and MV
-Boli are not shipped: their licences don't allow it.
+uses the style's `stand_in` (a font that ships with the app). MV Boli (Windows) is not shipped.
+ADELIA and Nordic Whimsy (used in past videos) are personal-use or paid fonts, so their looks
+were remade with free lookalikes Leon picked: Gluten Bold with `bounce` and Gochi Hand.
+`bounce` {`angle`, `lift`} tilts and lifts each letter a little, the same way in every frame.
 
 These are **overlay** styles (`"mode": "overlay"`): `caption_render.py` draws each caption
 step as a transparent 1080×1920 PNG with Pillow and the fonts in `fonts/`, and the script lays
@@ -107,7 +108,7 @@ phrase. The images are kept in `caption images/` in the output folder.
 - Text is kept inside the area no app covers on a 1080×1920 frame: x 60–900, y 250–1420
   (TikTok, Reels, Shorts and Facebook put buttons on the right and text at the top and bottom).
 - Fonts are free to use and ship with the app: Anton, Archivo Black, Bebas Neue, Chivo Mono, Instrument
-  Serif, Kaushan Script, Montserrat, Playfair Display, Poppins, Space Mono (SIL Open Font License) and
+  Serif, Gluten, Gochi Hand, Montserrat, Playfair Display, Poppins, Space Mono (SIL Open Font License) and
   Permanent Marker (Apache 2.0). Licences are in `fonts/licenses/`.
 - Overlay fields: `layout` (`lines` or `left_block`), `words_per_caption`, `max_chars`, `case`
   (`as-is`, `upper`, `lower`, `title`), `font` (file in `fonts/`), `size` (px), `color`,
@@ -131,7 +132,7 @@ py -3 extract_style.py --project "My Shorts" --timeline "CaptionWords" --group m
 
 It takes the most common font, size, colours, outline and position, the usual number of
 words per caption, the letter case and whether punctuation is shown. It only reads the
-project. ADELIA Pop's settings came from 142 captions this way.
+project. Gluten Pop's settings came from 142 captions this way.
 
 Fields: `mode` (`textplus`, or `subtitle` to keep Resolve's subtitle track and burn it
 in), `words_per_caption`, `case` (`as-is`, `lower`, `upper`), `remove_punctuation`,

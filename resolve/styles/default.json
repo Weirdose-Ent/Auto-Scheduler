@@ -1,6 +1,6 @@
 {
-  "name": "House",
-  "description": "Our usual look from past shorts: one word at a time in a brush script, white with a bright green outline, low in the frame.",
+  "name": "Gluten Pop",
+  "description": "Our usual look, from past videos: Gluten Bold with bouncy, hand-lettered letters, one word at a time, white with a bright green outline, low in the frame.",
   "group": null,
   "mode": "overlay",
   "remove_punctuation": true,
@@ -8,20 +8,15 @@
   "layout": "lines",
   "words_per_caption": 1,
   "case": "as-is",
-  "font": "KaushanScript-Regular.ttf",
-  "size": 128,
+  "font": "Gluten",
+  "size": 118,
   "color": "#FFFFFF",
   "stroke": {
     "color": "#1AD940",
     "width": 11
   },
   "shadow": {
-    "opacity": 0.35,
-    "offset": [
-      0,
-      8
-    ],
-    "blur": 10
+    "enabled": false
   },
   "anchor": [
     0.5,
@@ -30,5 +25,10 @@
   "max_width": 0.8,
   "max_lines": 1,
   "fallback_font": "Poppins",
-  "fallback_font_style": "Bold"
+  "fallback_font_style": "Bold",
+  "weight": "Bold",
+  "bounce": {
+    "angle": 7,
+    "lift": 0.07
+  }
 }

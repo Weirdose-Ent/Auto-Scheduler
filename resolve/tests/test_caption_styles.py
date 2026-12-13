@@ -55,7 +55,10 @@ class StyleFileTests(unittest.TestCase):
                 if "font" not in spec:
                     continue
                 # A font that ships with the app, or a computer's own font with a free stand-in that ships.
-                shipped = os.path.isfile(os.path.join(fonts, spec["font"])) or spec["font"] in ("Chivo Mono", "Poppins")
+                import font_index
+
+                found = font_index.find(spec["font"], spec.get("weight"))
+                shipped = os.path.isfile(os.path.join(fonts, spec["font"])) or bool(found and found["bundled"])
                 stand_in = spec.get("stand_in") or s.get("stand_in")
                 self.assertTrue(shipped or (stand_in and os.path.isfile(os.path.join(fonts, stand_in))), path)
 
