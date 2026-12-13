@@ -92,7 +92,7 @@ jobs:
           # tauri.release.conf.json switches on the signed update files.
           args: --config src-tauri/tauri.release.conf.json ${{ matrix.args }}
           tagName: ${{ needs.version.outputs.tag }}
-          releaseName: "Auto Scheduler ${{ needs.version.outputs.tag }}"
+          releaseName: "Daily Dose ${{ needs.version.outputs.tag }}"
           releaseBody: ${{ inputs.notes }}
           releaseDraft: false
           prerelease: false

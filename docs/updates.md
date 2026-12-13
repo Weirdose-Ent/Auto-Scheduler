@@ -30,3 +30,4 @@ Keep a backup of the private key in a password manager. If it's lost, a new key 
 - Changing the app's `identifier` (`com.weirdose.autoscheduler`) would make it a different app to the computer, with no update path and no data carried over. Renaming the app (product name, window title) is fine.
 - The Mac app is unsigned, so the first install still needs right-click → Open. Updates after that install without that step.
 - Windows ships as the `-setup.exe` installer only. Anyone who installed the old `.msi` should uninstall it once and install the `-setup.exe`, so updates land on the right copy.
+- Ship the first release with updates after the Daily Dose rename (PR 26) is merged too. Everyone installs that one by hand anyway, so the switch from "Auto Scheduler" to "Daily Dose" happens once, at that install. Uninstall the old app first with "Delete the application data" unticked.
