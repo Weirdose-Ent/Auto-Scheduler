@@ -29,4 +29,4 @@ Keep a backup of the private key in a password manager. If it's lost, a new key 
 - Versions before automatic updates (0.2.x and older) need one last manual install from the GitHub Releases page.
 - Changing the app's `identifier` (`com.weirdose.autoscheduler`) would make it a different app to the computer, with no update path and no data carried over. Renaming the app (product name, window title) is fine.
 - The Mac app is unsigned, so the first install still needs right-click → Open. Updates after that install without that step.
-- Windows ships as the NSIS installer (`-setup.exe`) only. The updater replaces an older MSI install.
+- Windows ships as the `-setup.exe` installer only. Anyone who installed the old `.msi` should uninstall it once and install the `-setup.exe`, so updates land on the right copy.
