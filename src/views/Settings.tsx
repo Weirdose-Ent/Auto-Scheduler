@@ -121,6 +121,7 @@ export default function Settings({
   const [hasCalPass, setHasCalPass] = useState(false);
   const [metaToken, setMetaToken] = useState("");
   const [hasMeta, setHasMeta] = useState(false);
+  const [sharedWith, setSharedWith] = useState<string[]>([]);
   const [msg, setMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [phoneMsg, setPhoneMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [area, setArea] = useState<SettingsArea>(initialArea);
@@ -134,6 +135,7 @@ export default function Settings({
       setHasKey(false);
       setHasCalPass(false);
       setHasMeta(false);
+      setSharedWith([]);
       return;
     }
     api
@@ -142,6 +144,7 @@ export default function Settings({
         setHasKey(g.hasApiKey);
         setHasCalPass(g.hasCalendarPassword);
         setHasMeta(g.hasMetaToken);
+        setSharedWith(g.sharesWorkspaceWith ?? []);
       })
       .catch(() => setHasKey(false));
   }, [editing.id]);
@@ -285,6 +288,13 @@ export default function Settings({
                 {calendarOn ? `Shared To-Do list and Timeline on (signed in as ${editing.calendarUser})` : "Shared To-Do list and Timeline off: this computer only"}
               </div>
             </div>
+
+            {sharedWith.length > 0 && (
+              <div className="banner error">
+                This group uses the same Postiz workspace as {sharedWith.join(", ")}. Anyone with this group's key could see
+                that group's posts too. Give each group its own Postiz workspace and API key (Postiz → Settings → Public API).
+              </div>
+            )}
 
             {editing.id && hasKey && <InviteBox groupId={editing.id} groupName={editing.name} />}
 

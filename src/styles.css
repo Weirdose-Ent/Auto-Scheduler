@@ -772,3 +772,7 @@ button.on-toggle { background: var(--accent-soft); color: var(--accent-ink); bor
 .heat-ramp { flex: 1; height: 8px; border-radius: 4px; background: linear-gradient(90deg in oklab, var(--sunken), var(--accent)); }
 .best-side .small { font-size: 11.5px; margin: 0; }
 @media (max-width: 900px) { .best-body { grid-template-columns: 1fr; } }
+/* Hide swear words (captions) */
+.censor-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.censor-toggle .check { margin: 0; }
+.censor-words textarea { width: 100%; font-family: ui-monospace, "Chivo Mono", monospace; font-size: 12px; margin: 8px 0; resize: vertical; }
