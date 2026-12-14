@@ -1,0 +1,38 @@
+# Words hidden in captions when "Hide swear words" is on.
+# One per line. A star at the end also catches longer words (fuck* = fucked, fucking).
+# A star at both ends catches it inside other words (*fuck* = motherfucker).
+# A plain word also catches its plural (dick = dicks).
+*fuck*
+*shit*
+cunt*
+bitch*
+dick
+dickhead*
+cock
+cocksucker*
+prick
+pussy
+pussies
+ass
+asshole*
+arse
+arsehole*
+dumbass*
+jackass*
+bastard*
+wank*
+twat*
+bollocks
+piss
+pissed
+damn
+damned
+goddamn*
+slut*
+whore*
+nigga*
+nigger*
+fag
+faggot*
+retard
+retarded

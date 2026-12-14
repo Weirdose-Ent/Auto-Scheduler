@@ -13,6 +13,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from censor import censor_text
+
 LINE_SEPARATORS = (" ", " ", "\r", "\n")
 SENTENCE_END = (".", "!", "?")
 
@@ -84,8 +86,13 @@ def build_captions(
     case: str = "as-is",
     remove_punctuation: bool = False,
     min_frames: int = 1,
+    censor: list[str] | None = None,
 ) -> list[Caption]:
-    """Turn subtitle blocks (text, start, end) into styled caption chunks."""
+    """Turn subtitle blocks (text, start, end) into styled caption chunks.
+
+    `censor` is a swear-word list (see censor.py); listed words get a star for
+    their first vowel. That changes letters only, after the timing is shared out.
+    """
     words: list[Caption] = []
     for text, start, end in sorted(blocks, key=lambda b: b[1]):
         words.extend(split_block(text, start, end))
@@ -110,6 +117,7 @@ def build_captions(
         text = c.text
         if remove_punctuation:
             text = " ".join(p for p in (strip_punct(w) for w in text.split(" ")) if p)
+        text = censor_text(text, censor)
         text = apply_case(text, case)
         if not text:
             continue
@@ -164,6 +172,7 @@ def build_phrases(
     remove_punctuation: bool = False,
     min_frames: int = 1,
     max_chars: int = 0,
+    censor: list[str] | None = None,
 ) -> list[list[Caption]]:
     """Like build_captions, but keeps each word's own timing inside its phrase.
 
@@ -204,6 +213,7 @@ def build_phrases(
         styled: list[Caption] = []
         for w in ph:
             text = strip_punct(w.text) if remove_punctuation else w.text
+            text = censor_text(text, censor)
             text = apply_case(text, case)
             if text:
                 styled.append(Caption(text, w.start, w.end))
