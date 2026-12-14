@@ -62,6 +62,7 @@ fn forget_accounts(store: &GroupStore, group_id: &str, ids: &[String]) -> Result
     let mut known: Vec<Post> = store.read_cache(group_id, "published.json").unwrap_or_default();
     for id in ids {
         out.account_numbers += db.execute("DELETE FROM account_metrics WHERE account_id = ?1", params![id]).map_err(|e| e.to_string())?;
+        out.account_numbers += db.execute("DELETE FROM account_window WHERE account_id = ?1", params![id]).map_err(|e| e.to_string())?;
         for p in known.iter().filter(|p| &p.integration.id == id) {
             out.post_numbers += db.execute("DELETE FROM post_metrics WHERE post_id = ?1", params![p.id]).map_err(|e| e.to_string())?;
         }
@@ -169,6 +170,14 @@ mod tests {
         json!([{ "label": "Views", "data": [{ "total": 5, "date": "2026-12-01" }] }])
     }
 
+    /// Two daily views and one period total for likes.
+    fn account_reply() -> serde_json::Value {
+        json!([
+            { "label": "Views", "data": [{ "total": 5, "date": "2026-12-01" }, { "total": 6, "date": "2026-12-02" }] },
+            { "label": "Likes", "data": [{ "total": 9, "date": "2026-12-02" }] }
+        ])
+    }
+
     fn count(store: &GroupStore, table: &str) -> i64 {
         open(store, "g").unwrap().query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0)).unwrap()
     }
@@ -178,7 +187,7 @@ mod tests {
         let store = GroupStore::new(tmp.path().to_path_buf());
         let db = open(&store, "g").unwrap();
         for a in ["yt", "tt", "ig"] {
-            save_account(&db, a, &series()).unwrap();
+            save_account(&db, a, 30, &account_reply(), chrono::Utc::now()).unwrap();
         }
         store
             .write_cache("g", "published.json", &vec![post("p-yt", "yt", "youtube"), post("p-tt", "tt", "tiktok"), post("p-ig", "ig", "instagram")])
@@ -211,7 +220,8 @@ mod tests {
         std::fs::write(store.group_dir("g").join("analytics-yt-30.json"), "[]").unwrap();
         let r = tidy(&store, "g", &[integ("tt", "tiktok"), integ("ig", "instagram")], now).unwrap();
         assert_eq!(r.accounts, 1);
-        assert_eq!(count(&store, "account_metrics"), 2);
+        assert_eq!(count(&store, "account_metrics"), 4);
+        assert_eq!(count(&store, "account_window"), 2);
         assert!(!store.group_dir("g").join("analytics-yt-30.json").exists());
         let known: Vec<Post> = store.read_cache("g", "published.json").unwrap();
         assert!(known.iter().all(|p| p.integration.id != "yt"));
@@ -227,7 +237,7 @@ mod tests {
         assert_eq!(tidy(&store, "g", &accounts, now - Duration::days(26)).unwrap().accounts, 0);
         assert_eq!(tidy(&store, "g", &accounts, now - Duration::days(10)).unwrap().accounts, 0);
         assert_eq!(tidy(&store, "g", &accounts, now).unwrap().accounts, 1);
-        assert_eq!(count(&store, "account_metrics"), 2);
+        assert_eq!(count(&store, "account_metrics"), 4);
         // reconnecting clears the clock
         let fixed = [integ("yt", "youtube"), integ("tt", "tiktok"), integ("ig", "instagram")];
         tidy(&store, "g", &fixed, now).unwrap();
@@ -241,7 +251,7 @@ mod tests {
         store.write_cache("g", "accounts.json", &vec![integ("tt", "tiktok"), integ("ig", "instagram")]).unwrap();
         let r = delete_platform(&store, "g", "tiktok").unwrap();
         assert_eq!(r.accounts, 1);
-        assert_eq!(count(&store, "account_metrics"), 2);
+        assert_eq!(count(&store, "account_metrics"), 4);
         assert!(delete_platform(&store, "g", "instagram").is_err());
     }
 }

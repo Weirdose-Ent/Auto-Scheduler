@@ -268,8 +268,8 @@ export default function Graphs({ group, days }: { group: Group; days: number }) 
         <LineChart lines={linesFor("Views")} />
       </section>
       <section className="panel viz-card wide">
-        <h2>Followers over time</h2>
-        <LineChart lines={linesFor("Followers")} />
+        <h2>{cat("Followers") ? "Followers over time" : "New followers per day"}</h2>
+        <LineChart lines={linesFor(cat("Followers") ? "Followers" : "New followers")} />
       </section>
       <section className="panel viz-card">
         <h2>Where your views come from</h2>
