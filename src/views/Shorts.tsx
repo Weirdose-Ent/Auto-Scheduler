@@ -615,7 +615,6 @@ export default function Shorts({
                   .
                 </p>
               )}
-              <CensorToggle disabled={running} onEditWords={onOpenSettings} />
               {needsPillow && (
                 <div className="banner warn row-between">
                   <span>This look needs a small free add-on for Python (Pillow). Without it you get plain captions.</span>

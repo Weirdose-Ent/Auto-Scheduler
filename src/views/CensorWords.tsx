@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 // The built-in list, shared with the shorts script (resolve/censor_words.txt).
 import BUILT_IN from "../../resolve/censor_words.txt?raw";
 
@@ -21,8 +21,8 @@ export const censorPrefs = {
   },
 };
 
-/** The on/off switch, used beside the caption looks and in Settings → Shorts. */
-export function CensorToggle({ disabled, onEditWords }: { disabled?: boolean; onEditWords?: () => void }) {
+/** The on/off switch, in Settings → Shorts. */
+export function CensorToggle({ disabled }: { disabled?: boolean }) {
   const [on, setOn] = useState(censorPrefs.on());
   return (
     <div className="censor-toggle">
@@ -38,17 +38,6 @@ export function CensorToggle({ disabled, onEditWords }: { disabled?: boolean; on
         />
         Hide swear words
       </label>
-      {onEditWords && (
-        <button
-          className="link small"
-          onClick={() => {
-            sessionStorage.setItem("openCensorWords", "1");
-            onEditWords();
-          }}
-        >
-          Edit words
-        </button>
-      )}
     </div>
   );
 }
@@ -59,16 +48,8 @@ export function CensorWordList() {
   const [saved, setSaved] = useState<string | null>(null);
   const own = censorPrefs.words() !== null;
   const changed = text !== (censorPrefs.words() ?? BUILT_IN);
-  // "Edit words" on Make shorts opens the list straight away.
-  const ref = useRef<HTMLDetailsElement>(null);
-  const [open] = useState(() => sessionStorage.getItem("openCensorWords") === "1");
-  useEffect(() => {
-    if (!open) return;
-    sessionStorage.removeItem("openCensorWords");
-    ref.current?.scrollIntoView({ block: "start", behavior: "smooth" });
-  }, [open]);
   return (
-    <details ref={ref} open={open || undefined} className="advanced censor-words" id="censor-words">
+    <details className="advanced censor-words" id="censor-words">
       <summary>Words to hide {own ? "(your own list)" : "(built-in list)"}</summary>
       <p className="note">
         One word per line. The first vowel becomes a star and the word keeps its timing. <code>fuck*</code> also hides fucked and
