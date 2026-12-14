@@ -61,6 +61,12 @@ export type PlatformOptions = {
   tiktokAllowComments?: boolean;
   tiktokAllowDuet?: boolean;
   tiktokAllowStitch?: boolean;
+  /** Post straight to TikTok instead of sending an inbox draft (team default). */
+  tiktokDirectPost?: boolean;
+  /** TikTok "Disclose commercial content" switch, and what the post promotes. */
+  tiktokCommercial?: boolean;
+  tiktokYourBrand?: boolean;
+  tiktokBrandedContent?: boolean;
   instagramPostType?: "post" | "story";
   instagramCollaborators?: string[];
   instagramTrial?: boolean;
@@ -243,6 +249,8 @@ export const api = {
   refreshAnalytics: (groupId: string) => invoke<RefreshResult>("refresh_analytics", { groupId }),
   postMetricsTable: (groupId: string, days: number) => invoke<PostTable>("post_metrics_table", { groupId, days }),
   exportPostsCsv: (groupId: string, days: number, path: string) => invoke<number>("export_posts_csv", { groupId, days, path }),
+  deletePlatformData: (groupId: string, platform: "youtube" | "tiktok") =>
+    invoke<{ accounts: number; postNumbers: number; accountNumbers: number }>("delete_platform_data", { groupId, platform }),
   reauthStatus: (groupId: string) => invoke<ReauthItem[]>("reauth_status", { groupId }),
   markReconnected: (groupId: string, accountId: string) => invoke<void>("mark_reconnected", { groupId, accountId }),
   listTodos: (groupId: string) => invoke<Todo[]>("list_todos", { groupId }),
