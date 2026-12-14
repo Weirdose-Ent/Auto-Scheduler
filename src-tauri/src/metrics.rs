@@ -441,7 +441,12 @@ pub fn build_overview(rows: &[(String, String, String, String, f64)], windows: &
 pub fn analytics_overview(state: State<AppState>, group_id: String, days: i64) -> Result<Vec<OverviewItem>, String> {
     state.store.get(&group_id)?;
     let accounts: Vec<Integration> = state.store.read_cache(&group_id, "accounts.json").unwrap_or_default();
-    let db = open(&state.store, &group_id)?;
+    overview_for(&state.store, &group_id, &accounts, days)
+}
+
+/// The Overview totals for `accounts` (the group's own; others are left out).
+pub fn overview_for(store: &GroupStore, group_id: &str, accounts: &[Integration], days: i64) -> Result<Vec<OverviewItem>, String> {
+    let db = open(store, group_id)?;
     let since = (Utc::now() - Duration::days(days.clamp(1, 3650))).format("%Y-%m-%d").to_string();
     let mut stmt = db
         .prepare("SELECT account_id, label, day, value FROM account_metrics WHERE day >= ?1")

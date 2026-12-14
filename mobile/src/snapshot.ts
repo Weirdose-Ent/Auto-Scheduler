@@ -39,13 +39,13 @@ export type TimelineItem = {
   notes?: string | null;
 };
 
-export type AccountStats = {
-  accountId: string;
-  followers?: number | null;
-  views7d?: number | null;
-  engagementRate?: number | null;
-  /** Average hook score of this account's shorts, 0 to 100. */
-  hookScoreAvg?: number | null;
+/** One Overview card, as the desktop app's Analytics → Overview shows it (last 30 days). */
+export type OverviewItem = {
+  /** Followers, New followers, Views, Likes, Comments or Shares. */
+  category: string;
+  total: number;
+  /** platform id -> total */
+  byPlatform: Record<string, number>;
 };
 
 export type ShortStats = {
@@ -71,7 +71,7 @@ export type Snapshot = {
   posts: SnapshotPost[];
   todos: Todo[];
   timeline: TimelineItem[];
-  analytics: { refreshedAt?: string | null; accounts: AccountStats[]; shorts: ShortStats[] };
+  analytics: { refreshedAt?: string | null; overview?: OverviewItem[]; shorts: ShortStats[] };
 };
 
 export type GroupLink = { id: string; name: string };

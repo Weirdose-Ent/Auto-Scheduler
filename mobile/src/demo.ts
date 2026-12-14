@@ -49,11 +49,12 @@ export function demoSnapshot(): Snapshot {
     ],
     analytics: {
       refreshedAt: new Date(now - 3 * H).toISOString(),
-      accounts: [
-        { accountId: "ig", followers: 12840, views7d: 48210, engagementRate: 4.2, hookScoreAvg: 63 },
-        { accountId: "tt", followers: 30411, views7d: 152300, engagementRate: 6.8, hookScoreAvg: 71 },
-        { accountId: "yt", followers: 5120, views7d: 20990, engagementRate: 3.1, hookScoreAvg: null },
-        { accountId: "fb", followers: 4410, views7d: 8300, engagementRate: 1.9, hookScoreAvg: null },
+      overview: [
+        { category: "Followers", total: 52781, byPlatform: { tiktok: 30411, instagram: 12840, youtube: 5120, facebook: 4410 } },
+        { category: "Views", total: 229500, byPlatform: { tiktok: 152300, instagram: 48210, youtube: 20990, facebook: 8300 } },
+        { category: "Likes", total: 14210, byPlatform: { tiktok: 9800, instagram: 3100, youtube: 1020, facebook: 290 } },
+        { category: "Comments", total: 812, byPlatform: { tiktok: 520, instagram: 210, youtube: 70, facebook: 12 } },
+        { category: "Shares", total: 1630, byPlatform: { tiktok: 1200, instagram: 380, facebook: 50 } },
       ],
       shorts: [
         { accountId: "tt", title: "Three edits that changed how we cut shorts", publishedAt: at(-6, 18), views: 88100, likes: 6400, hookScore: 84 },
