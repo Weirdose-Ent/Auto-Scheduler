@@ -38,9 +38,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Intel Mac runner: a separate, less busy pool than the Apple Silicon
-          # one; it still builds a universal app for M-series and Intel Macs.
-          - platform: macos-15-intel
+          # Apple-chip Mac runner (the larger pool; the Intel pool often had no free
+          # machine). It builds one universal app for both Apple-chip and Intel Macs,
+          # and the step after the build fails if the Intel part is missing.
+          - platform: macos-15
             args: --target universal-apple-darwin
           - platform: windows-latest
             args: ""
@@ -65,6 +66,18 @@ jobs:
           # APPLE_ID, APPLE_PASSWORD, APPLE_TEAM_ID
         with:
           args: ${{ matrix.args }}
+      - name: Check the Mac app runs on Intel and Apple-chip Macs
+        if: startsWith(matrix.platform, 'macos')
+        shell: bash
+        run: |
+          # The app must work on Intel Macs. Fail the build unless the app holds both kinds of code.
+          set -e
+          app=$(ls -d src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app | head -1)
+          bin="$app/Contents/MacOS/$(defaults read "$PWD/$app/Contents/Info" CFBundleExecutable)"
+          archs=$(lipo -archs "$bin")
+          echo "$bin: $archs"
+          [[ " $archs " == *" x86_64 "* ]] || { echo "::error::Mac app has no Intel (x86_64) code"; exit 1; }
+          [[ " $archs " == *" arm64 "* ]] || { echo "::error::Mac app has no Apple-chip (arm64) code"; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: daily-dose-${{ matrix.platform }}

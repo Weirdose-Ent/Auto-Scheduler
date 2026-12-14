@@ -74,7 +74,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: macos-15-intel
+          # Apple-chip runner; builds one universal app for Apple-chip and Intel Macs.
+          - platform: macos-15
             args: --target universal-apple-darwin
           - platform: windows-latest
             args: ""
@@ -106,3 +107,15 @@ jobs:
           prerelease: false
           # latest.json is the file installed apps read to find the new version.
           includeUpdaterJson: true
+      - name: Check the Mac app runs on Intel and Apple-chip Macs
+        if: startsWith(matrix.platform, 'macos')
+        shell: bash
+        run: |
+          # The app must work on Intel Macs. Fail the build unless the app holds both kinds of code.
+          set -e
+          app=$(ls -d src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app | head -1)
+          bin="$app/Contents/MacOS/$(defaults read "$PWD/$app/Contents/Info" CFBundleExecutable)"
+          archs=$(lipo -archs "$bin")
+          echo "$bin: $archs"
+          [[ " $archs " == *" x86_64 "* ]] || { echo "::error::Mac app has no Intel (x86_64) code"; exit 1; }
+          [[ " $archs " == *" arm64 "* ]] || { echo "::error::Mac app has no Apple-chip (arm64) code"; exit 1; }
