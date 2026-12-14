@@ -21,7 +21,7 @@ the desktop app.
    can get its own Access application on that path, with only that Group's
    people allowed.
 
-The site also has a Research tab: the desktop app uploads one shared `research.json` (Research Technologies, read from the team calendar server) with every publish.
+The site also has a **Working** tab (What's working, called Research before 13 Dec): the desktop app uploads one shared `research.json` (read from the team calendar server) with every publish.
 
 The snapshot holds the schedule, To-Dos, Timeline and the last 30 days of saved
 post analytics (views and likes). Hook scores show "not enough data yet" until
