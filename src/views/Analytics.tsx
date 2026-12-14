@@ -116,9 +116,9 @@ export default function Analytics({ group }: { group: Group }) {
       </header>
 
       <div className="banner info consistency" role="note">
-        <strong>Numbers can be inconsistent with the platform.</strong> Each app counts in its own way and updates on its own
-        clock, so a figure here may not match Instagram, TikTok, Facebook or YouTube exactly. Use these numbers for trends and
-        comparisons, and the platform's own app for exact totals.
+        <strong>Numbers can be inconsistent with the platform.</strong> They come through Postiz from each platform, which can
+        lag (TikTok by 24 to 48 hours), round, leave out deleted or private posts and count views its own way. The app saves
+        them every few hours. Use them for trends and comparisons, and the platform's own app for exact totals.
       </div>
 
       {tab === "overview" && <Overview group={group} days={days} />}
@@ -171,12 +171,6 @@ export default function Analytics({ group }: { group: Group }) {
       </>
       )}
 
-      <p className="note">
-        Why numbers can differ: they come from each platform's API through Postiz, which can lag (TikTok by 24 to 48 hours),
-        round, leave out deleted or private posts, and count views differently from the app (for example repeat plays or
-        views under a few seconds). The Overview adds up the saved history of every account in this group, refreshed every few
-        hours, so it can also trail the platform until the next refresh.
-      </p>
     </section>
   );
 }
