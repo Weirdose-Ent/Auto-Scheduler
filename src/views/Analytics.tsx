@@ -115,6 +115,11 @@ export default function Analytics({ group }: { group: Group }) {
         </div>
       </header>
 
+      <div className="banner info consistency" role="note">
+        <strong>Numbers can be inconsistent with the platform.</strong> Use them for trends and comparisons, and the platform's
+        own app for exact totals.
+      </div>
+
       {tab === "overview" && <Overview group={group} days={days} />}
       {tab === "graphs" && <Graphs group={group} days={days} />}
       {tab === "posts" && <PostsTable group={group} days={days} />}
@@ -165,10 +170,6 @@ export default function Analytics({ group }: { group: Group }) {
       </>
       )}
 
-      <p className="note">
-        Numbers come from Postiz and are as fresh as the platform allows (TikTok can lag 24 to 48 hours). The Overview adds up
-        the saved history of every account in this group, refreshed every few hours.
-      </p>
     </section>
   );
 }
