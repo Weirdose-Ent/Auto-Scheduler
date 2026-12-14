@@ -31,8 +31,8 @@ export default function NewPostForm({
   const [title, setTitle] = useState("");
   const [when, setWhen] = useState(() => {
     const soon = new Date(Date.now() + 60 * 60 * 1000);
-    // The item's day at midday, unless that has already passed.
-    const noon = draft?.date ? new Date(`${draft.date}T12:00:00`) : null;
+    // The item's day at the picked time (midday if none), unless that has already passed.
+    const noon = draft?.date ? new Date(`${draft.date}T${draft.time ?? "12:00"}:00`) : null;
     return toLocalInput(noon && noon > soon ? noon : soon);
   });
   const [mode, setMode] = useState<"schedule" | "draft">("schedule");

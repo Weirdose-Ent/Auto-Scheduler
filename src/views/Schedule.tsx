@@ -4,6 +4,7 @@ import { api, draftFromItem, draftFromTodo, Group, isoDay, Post, PostDraft, plat
 import NewPostForm from "./NewPostForm";
 import { colourVar, inProject, personFor, postProjectId, useProjectFilter, useTeam } from "../lib/team";
 import { ProjectFilter } from "./TeamBits";
+import BestTimes from "./BestTimes";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -60,6 +61,8 @@ export default function Schedule({
   const [project] = useProjectFilter(group.id);
   const [retried, setRetried] = useState<string[]>([]);
   const [retrying, setRetrying] = useState<string | null>(null);
+  const [showBest, setShowBest] = useState(() => localStorage.getItem("schedule.bestTimes") !== "hidden");
+  useEffect(() => localStorage.setItem("schedule.bestTimes", showBest ? "shown" : "hidden"), [showBest]);
 
   const weekEnd = useMemo(() => new Date(weekStart.getTime() + 7 * DAY - 1), [weekStart]);
 
@@ -95,7 +98,7 @@ export default function Schedule({
   }, [load]);
 
   const days = Array.from({ length: 7 }, (_, i) => new Date(weekStart.getTime() + i * DAY));
-  const linked = [...todos, ...timeline];
+  const linked = useMemo(() => [...todos, ...timeline], [todos, timeline]);
   const byDay = (d: Date) =>
     posts
       .filter((p) => new Date(p.publishDate).toDateString() === d.toDateString())
@@ -112,6 +115,14 @@ export default function Schedule({
     .filter((i) => inProject(project, i.project))
     .filter((i) => i.start <= lastDay && (i.end ?? i.start) >= firstDay)
     .map((i) => ({ item: i, from: Math.max(0, dayIndex(i.start)), to: Math.min(6, dayIndex(i.end ?? i.start)) }));
+
+  // A heatmap slot: that weekday and hour in the week on screen, or the next one if it has passed.
+  function pickSlot(day: number, hour: number) {
+    let at = new Date(weekStart.getTime() + day * DAY);
+    at.setHours(hour, 0, 0, 0);
+    while (at.getTime() < Date.now() + 15 * 60 * 1000) at = new Date(at.getTime() + 7 * DAY);
+    startDraft({ caption: "", date: isoDay(at), time: `${String(hour).padStart(2, "0")}:00`, project: project && project !== "none" ? project : null });
+  }
 
   async function remove(p: Post) {
     if (!confirm("Delete this post from the schedule?")) return;
@@ -152,6 +163,9 @@ export default function Schedule({
           <button onClick={() => setWeekStart(startOfWeek(new Date()))}>This week</button>
           <button onClick={() => setWeekStart(new Date(weekStart.getTime() + 7 * DAY))}>›</button>
           <span className="range">{fmtRange}</span>
+          <button className={showBest ? "on-toggle" : ""} aria-pressed={showBest} onClick={() => setShowBest(!showBest)}>
+            Best times
+          </button>
           <button onClick={load} disabled={loading}>
             {loading ? "Loading…" : "Refresh"}
           </button>
@@ -176,6 +190,8 @@ export default function Schedule({
           }}
         />
       )}
+
+      {showBest && <BestTimes group={group} team={team} project={project} linked={linked} onPick={pickSlot} />}
 
       {band.length > 0 && (
         <div className="week-band">

@@ -120,6 +120,8 @@ export type TimelineItem = {
 export type PostDraft = {
   caption: string;
   date?: string | null;
+  /** "HH:MM" on that date, e.g. from the best-time heatmap. Midday when left out. */
+  time?: string | null;
   source?: { kind: "todo" | "timeline"; id: string; title: string };
   project?: string | null;
 };
