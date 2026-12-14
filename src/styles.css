@@ -744,3 +744,8 @@ details.team-only[open] { background: var(--surface); border-radius: var(--radiu
 .disclosure .check-indent { margin-left: 26px; display: flex; flex-direction: column; gap: 4px; }
 .consent-line { margin: 8px 0 0; }
 .post-preview { display: block; max-height: 240px; max-width: 100%; margin-top: 8px; border-radius: 8px; background: #000; }
+
+/* Hide swear words (captions) */
+.censor-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.censor-toggle .check { margin: 0; }
+.censor-words textarea { width: 100%; font-family: ui-monospace, "Chivo Mono", monospace; font-size: 12px; margin: 8px 0; resize: vertical; }

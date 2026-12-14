@@ -24,6 +24,10 @@ pub struct Person {
     /// Their shared-calendar username, so reminders know which To-Dos are theirs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub login: Option<String>,
+    /// The email they sign in to the phone site with. Only people listed here
+    /// can open this group on view.weirdose.com (see `viewer_emails`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email: Option<String>,
 }
 
 impl Person {
@@ -73,7 +77,7 @@ pub struct Team {
 /// The starting team (Leon blue, Jem pink, James red). Fixed ids, so two
 /// computers that start at the same time agree.
 pub fn starter() -> Team {
-    let p = |id: &str, name: &str, color: &str, login: &str| Person { id: id.into(), name: name.into(), color: color.into(), login: Some(login.into()) };
+    let p = |id: &str, name: &str, color: &str, login: &str| Person { id: id.into(), name: name.into(), color: color.into(), login: Some(login.into()), email: None };
     Team {
         people: vec![p("leon", "Leon", "blue", "Leon"), p("jem", "Jem", "pink", "JemW"), p("james", "James", "red", "JamesSkip")],
         ..Default::default()
@@ -118,6 +122,12 @@ pub fn validate(mut t: Team) -> Result<Team, String> {
         }
         ids.insert(p.id.clone());
         p.login = p.login.take().map(|l| l.trim().to_string()).filter(|l| !l.is_empty());
+        p.email = p.email.take().map(|e| e.trim().to_lowercase()).filter(|e| !e.is_empty());
+        if let Some(e) = &p.email {
+            if !looks_like_email(e) {
+                return Err(format!("\"{e}\" doesn't look like an email address"));
+            }
+        }
     }
     let mut pids = BTreeSet::new();
     let mut pnames = BTreeSet::new();
@@ -135,6 +145,25 @@ pub fn validate(mut t: Team) -> Result<Team, String> {
     }
     t.post_projects.retain(|_, v| pids.contains(v));
     Ok(t)
+}
+
+/// A plain check: one @, something before it, a dot after it, no spaces.
+pub fn looks_like_email(e: &str) -> bool {
+    let mut parts = e.split('@');
+    match (parts.next(), parts.next(), parts.next()) {
+        (Some(user), Some(domain), None) => {
+            !user.is_empty() && domain.contains('.') && !domain.starts_with('.') && !domain.ends_with('.') && !e.chars().any(char::is_whitespace)
+        }
+        _ => false,
+    }
+}
+
+/// Everyone in the team who may open this group on the phone site, in lower case.
+pub fn viewer_emails(team: &Team) -> Vec<String> {
+    let mut out: Vec<String> = team.people.iter().filter_map(|p| p.email.clone()).filter(|e| looks_like_email(e)).map(|e| e.to_lowercase()).collect();
+    out.sort();
+    out.dedup();
+    out
 }
 
 /// Writes the team file as indented JSON, so it can be read and edited by hand.
@@ -250,7 +279,7 @@ mod tests {
     #[test]
     fn validate_fills_ids_and_rejects_bad_input() {
         let t = Team {
-            people: vec![Person { id: "".into(), name: " Abel ".into(), color: "green".into(), login: None }, Person { id: "".into(), name: "  ".into(), color: "x".into(), login: None }],
+            people: vec![Person { id: "".into(), name: " Abel ".into(), color: "green".into(), login: None, email: None }, Person { id: "".into(), name: "  ".into(), color: "x".into(), login: None, email: None }],
             projects: vec![Project { id: "".into(), name: "Winter Drop!".into(), archived: false }],
             post_projects: [("p1".to_string(), "winter-drop".to_string()), ("p2".to_string(), "gone".to_string())].into(),
             feed_token: None,
@@ -263,10 +292,24 @@ mod tests {
         assert_eq!(t.projects[0].id, "winter-drop");
         assert_eq!(t.post_projects.len(), 1, "links to projects that don't exist are dropped");
 
-        let twice = Team { people: vec![Person { id: "a".into(), name: "Jo".into(), color: "red".into(), login: None }, Person { id: "b".into(), name: "jo".into(), color: "blue".into(), login: None }], ..Default::default() };
+        let twice = Team { people: vec![Person { id: "a".into(), name: "Jo".into(), color: "red".into(), login: None, email: None }, Person { id: "b".into(), name: "jo".into(), color: "blue".into(), login: None, email: None }], ..Default::default() };
         assert!(validate(twice).is_err());
-        let colour = Team { people: vec![Person { id: "a".into(), name: "Jo".into(), color: "#ff0000".into(), login: None }], ..Default::default() };
+        let colour = Team { people: vec![Person { id: "a".into(), name: "Jo".into(), color: "#ff0000".into(), login: None, email: None }], ..Default::default() };
         assert!(validate(colour).is_err());
+    }
+
+    #[test]
+    fn emails_are_checked_and_listed_for_the_phone_site() {
+        let person = |name: &str, email: Option<&str>| Person { id: "".into(), name: name.into(), color: "red".into(), login: None, email: email.map(Into::into) };
+        let t = validate(Team { people: vec![person("Jo", Some(" Jo@Example.COM ")), person("Sam", None), person("Al", Some(""))], ..Default::default() }).unwrap();
+        assert_eq!(t.people[0].email.as_deref(), Some("jo@example.com"));
+        assert_eq!(t.people[2].email, None);
+        assert_eq!(viewer_emails(&t), vec!["jo@example.com".to_string()]);
+        for bad in ["jo", "jo@", "@x.com", "jo@x", "a@b@c.com", "jo bloggs@x.com"] {
+            assert!(validate(Team { people: vec![person("Jo", Some(bad))], ..Default::default() }).is_err(), "{bad}");
+        }
+        // Someone with an email but nothing else still counts; an old team file without emails gives nobody.
+        assert!(viewer_emails(&starter()).is_empty());
     }
 
     #[test]

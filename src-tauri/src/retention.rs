@@ -92,6 +92,7 @@ fn graph_error(v: &Value) -> Option<String> {
     v.pointer("/error/message").and_then(Value::as_str).map(|s| format!("Instagram: {s}"))
 }
 
+// Errors use without_url: the token is in the query string and must never reach an error message.
 async fn get(http: &reqwest::Client, url: &str, token: &str, query: &[(&str, &str)]) -> Result<Value, String> {
     let v: Value = http
         .get(url)
@@ -99,10 +100,10 @@ async fn get(http: &reqwest::Client, url: &str, token: &str, query: &[(&str, &st
         .query(&[("access_token", token)])
         .send()
         .await
-        .map_err(|e| format!("Instagram: {e}"))?
+        .map_err(|e| format!("Instagram: {}", e.without_url()))?
         .json()
         .await
-        .map_err(|e| format!("Instagram: {e}"))?;
+        .map_err(|e| format!("Instagram: {}", e.without_url()))?;
     match graph_error(&v) {
         Some(e) => Err(e),
         None => Ok(v),

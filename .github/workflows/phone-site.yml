@@ -24,7 +24,7 @@ jobs:
         uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - if: env.HAS_TOKEN == 'true'
-        run: npm ci && npm run mobile:build
+        run: npm ci && npm run mobile:build && node --test mobile/worker.test.mjs
       - if: env.HAS_TOKEN == 'true'
         working-directory: mobile
         env:

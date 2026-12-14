@@ -9,7 +9,7 @@ export type Group = {
   calendarUser?: string | null;
   calendarPrefix?: string | null;
 };
-export type GroupWithKey = Group & { hasApiKey: boolean; hasCalendarPassword: boolean; hasMetaToken: boolean };
+export type GroupWithKey = Group & { hasApiKey: boolean; hasCalendarPassword: boolean; hasMetaToken: boolean; sharesWorkspaceWith: string[] };
 export type SyncStatus = { enabled: boolean; lastSync?: string | null; error?: string | null };
 
 /** Research Technologies, published by Claude about once a day (format: research/README.md). */
@@ -288,7 +288,7 @@ export const STEP_ACTIONS: { id: string; label: string }[] = [
 
 export const KIND_LABEL: Record<TimelineKind, string> = { event: "Event", campaign: "Campaign", date: "Important date" };
 
-export type Person = { id: string; name: string; color: string; login?: string | null };
+export type Person = { id: string; name: string; color: string; login?: string | null; email?: string | null };
 export type Project = { id: string; name: string; archived?: boolean };
 export type Team = { people: Person[]; projects: Project[]; postProjects: Record<string, string>; feedToken?: string | null; updatedAt?: string | null };
 
@@ -296,6 +296,6 @@ export type ShortsSettings = { scriptDir?: string | null; outDir?: string | null
 export type ShortsCheck = { scriptFound: boolean; scriptDir?: string | null; resolve?: string | null; style?: string | null; python?: string | null; pillow?: boolean; problem?: string | null };
 export type CaptionStyle = { id: string; name: string; description?: string | null; kind: "group" | "house" | "preset" | "custom"; preview?: string; previewPlain?: string };
 export type FontFamily = { family: string; styles: string[]; bundled: boolean; files?: Record<string, string> };
-export type ShortsRunOptions = { clips: string[]; noCaptions?: boolean; noReframe?: boolean; noRender?: boolean; language?: string; layout?: "auto" | "follow" | "wide"; captionStyle?: string };
+export type ShortsRunOptions = { clips: string[]; noCaptions?: boolean; noReframe?: boolean; noRender?: boolean; language?: string; layout?: "auto" | "follow" | "wide"; captionStyle?: string; censor?: boolean; censorWords?: string[] };
 export type ShortClip = { source: string; name?: string | null; status: string; output?: string | null; srt?: string | null; error?: string | null; reframe?: string | null };
 export type ShortsReport = { outDir: string; exitCode?: number | null; clips: ShortClip[] };

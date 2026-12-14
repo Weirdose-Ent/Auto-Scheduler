@@ -390,6 +390,10 @@ impl CalDav {
         if status == 401 {
             return Err("The calendar server rejected the username or password".into());
         }
+        if status == 403 {
+            // Radicale's rights file only lets a group's own people open its calendars.
+            return Err("This calendar login isn't allowed to open this group's shared lists. Ask whoever runs the calendar server to add you to the group.".into());
+        }
         Ok((status, res.text().await.unwrap_or_default()))
     }
 

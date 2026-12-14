@@ -16,10 +16,11 @@ the desktop app.
    Pages, e.g. `view.weirdose.com`. The site keeps working when the PC is off and
    shows "Last updated …" at the top, in orange when the copy is over a day old
    or when Postiz was off at export time.
-3. Cloudflare Access (email login) keeps the site team-only. Groups are kept
-   apart by URL: Group pages and data live under `/g/<groupId>/`, so each Group
-   can get its own Access application on that path, with only that Group's
-   people allowed.
+3. Cloudflare Access (email login) keeps the site team-only. The worker then
+   checks Access's signed token and only serves a group to the emails in that
+   group's Team (Settings → Team → Advanced → Phone site email), published as
+   `access.json` in KV. `groups.json` only lists the person's own groups. A group
+   with no emails yet is only shown while it's the only group. See `docs/SECURITY.md`.
 
 The site also has a Research tab: the desktop app uploads one shared `research.json` (Research Technologies, read from the team calendar server) with every publish.
 

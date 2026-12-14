@@ -90,6 +90,24 @@ pub struct RunOptions {
     /// A CaptionStyle id; left out = the group's own style, else the house style.
     #[serde(default)]
     pub caption_style: Option<String>,
+    /// Hide swear words in captions (f*ck). Keeps each word's timing.
+    #[serde(default)]
+    pub censor: bool,
+    /// The user's own word list, one per line; left out = the script's built-in list.
+    #[serde(default)]
+    pub censor_words: Option<Vec<String>>,
+}
+
+/// The word list for a run, tidied: notes kept out, odd characters and very long lists refused.
+fn censor_list(words: &[String]) -> String {
+    words
+        .iter()
+        .map(|w| w.trim())
+        .filter(|w| !w.is_empty() && !w.starts_with('#') && w.chars().count() <= 60)
+        .filter(|w| w.chars().all(|c| c.is_alphanumeric() || "*'’-".contains(c)))
+        .take(2000)
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
@@ -511,6 +529,18 @@ pub async fn run_shorts(app: AppHandle, state: State<'_, AppState>, group_id: St
         args.push("--layout".into());
         args.push(layout);
     }
+    // Older copies of the script (a folder picked in Settings) don't know --censor.
+    if options.censor && !options.no_captions && dir.join("censor.py").is_file() {
+        args.push("--censor".into());
+        match &options.censor_words {
+            Some(words) => {
+                let path = out.join("censor-words.txt");
+                std::fs::write(&path, censor_list(words)).map_err(|e| e.to_string())?;
+                args.push(path.display().to_string());
+            }
+            None => args.push("default".into()),
+        }
+    }
     for (on, flag) in [(options.no_captions, "--no-captions"), (options.no_reframe, "--no-reframe"), (options.no_render, "--no-render")] {
         if on {
             args.push(flag.into());
@@ -550,6 +580,12 @@ pub async fn run_shorts(app: AppHandle, state: State<'_, AppState>, group_id: St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn censor_list_is_tidied() {
+        let words: Vec<String> = ["# note", " fuck* ", "", "*shit*", "rm -rf /", "d'oh"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(censor_list(&words), "fuck*\n*shit*\nd'oh");
+    }
 
     #[test]
     fn report_and_style() {

@@ -92,6 +92,11 @@ export async function loadSnapshot(groupId: string): Promise<Snapshot> {
   if (groupId === "demo") return (await import("./demo")).demoSnapshot();
   const url = `g/${safeId(groupId)}/snapshot.json`;
   const res = await fetch(url, { cache: "no-cache" });
+  if (res.status === 401) throw new Error("Your sign-in has expired. Reload to sign in again.");
+  if (res.status === 403) {
+    const body = (await res.json().catch(() => null)) as { message?: string } | null;
+    throw new Error(body?.message ?? "This group isn't shared with the email you signed in with.");
+  }
   if (!res.ok) throw new Error(res.status === 404 ? "Nothing has been published for this group yet." : `Couldn't load (${res.status}).`);
   let snap: Snapshot;
   try {
