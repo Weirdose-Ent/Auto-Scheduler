@@ -117,4 +117,6 @@ creator info.
 - TikTok developer portal: create the app, add Login Kit and Content Posting
   API, apply for the six scopes, verify the website/policy URLs (and
   `media.weirdose.com` for photos), record the demo in a sandbox, submit.
-- Decide whether to apply for the Direct Post audit, or stay on inbox drafts.
+- Decided 14 Dec: apply for app review with **inbox drafts only**. The Direct
+  Post screen stays in the app (off by default) for a possible audit later, which
+  would first need the Postiz creator-info change.
