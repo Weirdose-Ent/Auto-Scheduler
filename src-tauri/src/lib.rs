@@ -7,6 +7,7 @@ mod metrics;
 mod planner;
 mod policy;
 mod postiz;
+mod platform_data;
 mod publish;
 mod snapshot;
 mod reauth;
@@ -153,6 +154,7 @@ pub fn run() {
             metrics::account_history,
             metrics::analytics_overview,
             metrics::export_posts_csv,
+            platform_data::delete_platform_data,
             reauth::reauth_status,
             reauth::mark_reconnected,
             caldav::sync_planner,

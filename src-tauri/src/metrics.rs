@@ -192,6 +192,8 @@ pub async fn refresh_group(store: &GroupStore, group: &Group, client: &PostizCli
     for (id, values) in &retention {
         save_values(&db, id, values, now)?;
     }
+    // YouTube/TikTok storage limits (docs/platform-audits.md).
+    crate::platform_data::tidy(store, &group.id, &accounts, now)?;
     set_meta(&db, "refreshed_at", &now.to_rfc3339())?;
     Ok(RefreshResult { refreshed_at: now.to_rfc3339(), accounts: account_replies.len(), posts: post_replies.len(), problems })
 }

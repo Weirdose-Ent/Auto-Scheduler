@@ -3,7 +3,9 @@ import { defaultProject, setTeam, useProjectFilter, useTeam } from "../lib/team"
 import { ProjectSelect } from "./TeamBits";
 import { open } from "@tauri-apps/plugin-dialog";
 import { play } from "../lib/sounds";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { api, Account, Group, Media, PlatformOptions, platformName, PostDraft } from "../api";
+import { LINKS } from "../lib/platformLinks";
 
 function toLocalInput(d: Date) {
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -40,7 +42,7 @@ export default function NewPostForm({
   const [filter] = useProjectFilter(group.id);
   const [project, setProject] = useState<string | null>(draft ? draft.project ?? null : defaultProject(filter));
   const [media, setMedia] = useState<Media[]>([]);
-  const [opts, setOpts] = useState<PlatformOptions>({ youtubePrivacy: "public", tiktokPrivacy: "PUBLIC_TO_EVERYONE", tiktokAllowComments: true, instagramPostType: "post" });
+  const [opts, setOpts] = useState<PlatformOptions>({ youtubePrivacy: "public", instagramPostType: "post" });
   const [tagsText, setTagsText] = useState("");
   const [collabText, setCollabText] = useState("");
   const set = (patch: Partial<PlatformOptions>) => setOpts((o) => ({ ...o, ...patch }));
@@ -61,6 +63,31 @@ export default function NewPostForm({
   const picked = accounts.filter((a) => selected.includes(a.id));
   const needsTitle = picked.some((a) => a.identifier === "youtube");
   const hasTikTok = picked.some((a) => a.identifier === "tiktok");
+  const youtubeNames = picked.filter((a) => a.identifier === "youtube").map((a) => a.name);
+  const tiktokNames = picked.filter((a) => a.identifier === "tiktok").map((a) => a.name);
+  const tiktokDirect = hasTikTok && !!opts.tiktokDirectPost;
+  // TikTok's Content Sharing Guidelines: who can view has no default, and a
+  // commercial disclosure must say what it promotes.
+  const tiktokProblem = !tiktokDirect
+    ? null
+    : !opts.tiktokPrivacy
+      ? "Choose who can view the TikTok post."
+      : opts.tiktokCommercial && !opts.tiktokYourBrand && !opts.tiktokBrandedContent
+        ? "You need to indicate if your content promotes yourself, a third party, or both."
+        : null;
+  const brandedOn = tiktokDirect && !!opts.tiktokCommercial && !!opts.tiktokBrandedContent;
+  const tiktokLabel = !opts.tiktokCommercial
+    ? null
+    : opts.tiktokBrandedContent
+      ? "Your video will be labeled as 'Paid partnership'"
+      : opts.tiktokYourBrand
+        ? "Your video will be labeled as 'Promotional content'"
+        : null;
+  const link = (url: string, label: string) => (
+    <button type="button" className="link" title={url} onClick={() => openUrl(url)}>
+      {label}
+    </button>
+  );
   const hasInstagram = picked.some((a) => a.identifier.startsWith("instagram"));
   const isVideo = /\.(mp4|mov|m4v)$/i.test(media[0]?.path ?? "");
   const splitList = (t: string) => t.split(",").map((x) => x.trim()).filter(Boolean);
@@ -120,6 +147,7 @@ export default function NewPostForm({
         options: {
           ...opts,
           youtubeTags: splitList(tagsText),
+          tiktokDirectPost: tiktokDirect,
           instagramCollaborators: splitList(collabText),
           coverSeconds: isVideo ? opts.coverSeconds ?? null : null,
           instagramTrial: isVideo && opts.instagramPostType !== "story" && !!opts.instagramTrial,
@@ -179,6 +207,13 @@ export default function NewPostForm({
           </button>
           {media[0] && <span className="muted ellipsis">{media[0].path.split("/").pop()}</span>}
         </div>
+        {/* A preview of exactly what is sent (TikTok's Content Sharing Guidelines ask for one). */}
+        {media[0] &&
+          (isVideo ? (
+            <video className="post-preview" src={media[0].path} controls muted preload="metadata" />
+          ) : (
+            <img className="post-preview" src={media[0].path} alt="Preview of the image to post" />
+          ))}
       </div>
 
       {isVideo && (hasInstagram || hasTikTok) && (
@@ -223,6 +258,9 @@ export default function NewPostForm({
       {needsTitle && (
         <fieldset className="platform">
           <legend>YouTube</legend>
+          <p className="note">
+            Uploads to <strong>{youtubeNames.join(", ")}</strong>
+          </p>
           <label className="field">
             <span>Title</span>
             <input value={title} maxLength={100} onChange={(e) => setTitle(e.target.value)} placeholder="Defaults to the first line of the caption" />
@@ -257,30 +295,115 @@ export default function NewPostForm({
       {hasTikTok && (
         <fieldset className="platform">
           <legend>TikTok</legend>
-          <label className="field">
-            <span>Who can view</span>
-            <select value={opts.tiktokPrivacy} onChange={(e) => set({ tiktokPrivacy: e.target.value as PlatformOptions["tiktokPrivacy"] })}>
-              <option value="PUBLIC_TO_EVERYONE">Everyone</option>
-              <option value="FOLLOWER_OF_CREATOR">Followers</option>
-              <option value="MUTUAL_FOLLOW_FRIENDS">Friends</option>
-              <option value="SELF_ONLY">Only me</option>
-            </select>
-          </label>
-          <div className="row">
-            <label className="check">
-              <input type="checkbox" checked={opts.tiktokAllowComments ?? true} onChange={(e) => set({ tiktokAllowComments: e.target.checked })} />
-              Comments
-            </label>
-            <label className="check">
-              <input type="checkbox" checked={!!opts.tiktokAllowDuet} onChange={(e) => set({ tiktokAllowDuet: e.target.checked })} />
-              Duet
-            </label>
-            <label className="check">
-              <input type="checkbox" checked={!!opts.tiktokAllowStitch} onChange={(e) => set({ tiktokAllowStitch: e.target.checked })} />
-              Stitch
-            </label>
+          <p className="note">
+            Posting as <strong>{tiktokNames.join(", ")}</strong>
+          </p>
+          <div className="segmented" role="radiogroup" aria-label="How it goes to TikTok">
+            {(
+              [
+                [false, "Send to TikTok inbox as a draft"],
+                [true, "Post directly"],
+              ] as const
+            ).map(([v, label]) => (
+              <button
+                key={label}
+                type="button"
+                role="radio"
+                aria-checked={!!opts.tiktokDirectPost === v}
+                className={!!opts.tiktokDirectPost === v ? "on" : ""}
+                onClick={() => set({ tiktokDirectPost: v })}
+              >
+                {label}
+              </button>
+            ))}
           </div>
-          <p className="note">TikTok posts go to the account's TikTok inbox as a draft. The owner finishes and posts them within 24 hours.</p>
+
+          {!opts.tiktokDirectPost && (
+            <p className="note">
+              The video lands in the account's TikTok inbox. The owner opens the TikTok notification to add the caption, choose who can view it
+              and post it, within 24 hours. TikTok allows at most 5 waiting drafts per account each day.
+            </p>
+          )}
+
+          {opts.tiktokDirectPost && (
+            <>
+              <label className="field">
+                <span>Who can view this video</span>
+                <select
+                  value={opts.tiktokPrivacy ?? ""}
+                  onChange={(e) => set({ tiktokPrivacy: (e.target.value || undefined) as PlatformOptions["tiktokPrivacy"] })}
+                >
+                  <option value="" disabled>
+                    Choose…
+                  </option>
+                  <option value="PUBLIC_TO_EVERYONE">Everyone</option>
+                  <option value="FOLLOWER_OF_CREATOR">Followers</option>
+                  <option value="MUTUAL_FOLLOW_FRIENDS">Friends</option>
+                  <option value="SELF_ONLY" disabled={brandedOn} title={brandedOn ? "Branded content visibility cannot be set to private." : undefined}>
+                    Only me
+                  </option>
+                </select>
+              </label>
+              <div className="row">
+                <label className="check">
+                  <input type="checkbox" checked={!!opts.tiktokAllowComments} onChange={(e) => set({ tiktokAllowComments: e.target.checked })} />
+                  Allow comments
+                </label>
+                <label className="check">
+                  <input type="checkbox" checked={!!opts.tiktokAllowDuet} onChange={(e) => set({ tiktokAllowDuet: e.target.checked })} />
+                  Allow Duet
+                </label>
+                <label className="check">
+                  <input type="checkbox" checked={!!opts.tiktokAllowStitch} onChange={(e) => set({ tiktokAllowStitch: e.target.checked })} />
+                  Allow Stitch
+                </label>
+              </div>
+
+              <div className="disclosure">
+                <label className="check" title="You need to indicate if your content promotes yourself, a third party, or both.">
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    checked={!!opts.tiktokCommercial}
+                    onChange={(e) => set({ tiktokCommercial: e.target.checked, ...(e.target.checked ? {} : { tiktokYourBrand: false, tiktokBrandedContent: false }) })}
+                  />
+                  Disclose commercial content
+                </label>
+                {opts.tiktokCommercial && (
+                  <div className="check-indent">
+                    <label className="check">
+                      <input type="checkbox" checked={!!opts.tiktokYourBrand} onChange={(e) => set({ tiktokYourBrand: e.target.checked })} />
+                      Your brand <span className="muted">(you're promoting yourself or your own business)</span>
+                    </label>
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={!!opts.tiktokBrandedContent}
+                        onChange={(e) => {
+                          const on = e.target.checked;
+                          // Branded content can't be private: move "Only me" to Everyone and say so.
+                          if (on && opts.tiktokPrivacy === "SELF_ONLY") {
+                            set({ tiktokBrandedContent: true, tiktokPrivacy: "PUBLIC_TO_EVERYONE" });
+                            setError("Branded content can't be private, so who can view was changed to Everyone.");
+                          } else set({ tiktokBrandedContent: on });
+                        }}
+                      />
+                      Branded content <span className="muted">(you're promoting another brand or a third party)</span>
+                    </label>
+                    {tiktokLabel ? (
+                      <p className="note">{tiktokLabel}</p>
+                    ) : (
+                      <p className="note">You need to indicate if your content promotes yourself, a third party, or both.</p>
+                    )}
+                  </div>
+                )}
+              </div>
+              <p className="note">
+                After it's sent, TikTok can take a few minutes to process the video before it appears on the profile. Its status shows on the
+                Schedule. Until TikTok approves Daily Dose's audit, direct posts can only be seen by the account owner.
+              </p>
+            </>
+          )}
         </fieldset>
       )}
 
@@ -334,9 +457,27 @@ export default function NewPostForm({
       )}
       {error && <div className="banner error">{error}</div>}
 
+      {(needsTitle || tiktokDirect) && mode === "schedule" && (
+        <p className="note consent-line">
+          {needsTitle && <>Daily Dose uploads this to YouTube at the time shown, under the {link(LINKS.youtubeTerms, "YouTube Terms of Service")}. </>}
+          {tiktokDirect && (
+            <>
+              By posting, you agree to TikTok's{" "}
+              {brandedOn && (
+                <>
+                  {link(LINKS.tiktokBrandedContent, "Branded Content Policy")} and{" "}
+                </>
+              )}
+              {link(LINKS.tiktokMusicUsage, "Music Usage Confirmation")}.
+            </>
+          )}
+        </p>
+      )}
+      {tiktokProblem && <p className="note">{tiktokProblem}</p>}
+
       <div className="row end">
         <button onClick={onClose}>Cancel</button>
-        <button className="primary" onClick={submit} disabled={!!busy || selected.length === 0}>
+        <button className="primary" onClick={submit} disabled={!!busy || selected.length === 0 || !!tiktokProblem}>
           {busy ?? (mode === "draft" ? "Save draft" : "Schedule")}
         </button>
       </div>
