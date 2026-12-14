@@ -54,13 +54,39 @@ pub struct GroupWithKey {
     pub has_api_key: bool,
     pub has_calendar_password: bool,
     pub has_meta_token: bool,
+    /// Other groups on this computer that use the same Postiz workspace (same
+    /// address and API key). A Postiz key opens its whole workspace, so their
+    /// data isn't truly separate: each group should have its own workspace.
+    pub shares_workspace_with: Vec<String>,
+}
+
+/// Names of the other groups whose Postiz address and key match this one's.
+pub fn same_workspace(group: &Group, others: &[(Group, Option<String>)], key: Option<&str>) -> Vec<String> {
+    let Some(key) = key.map(str::trim).filter(|k| !k.is_empty()) else { return vec![] };
+    others
+        .iter()
+        .filter(|(g, k)| g.id != group.id && g.server == group.server && k.as_deref().map(str::trim) == Some(key))
+        .map(|(g, _)| g.name.clone())
+        .collect()
 }
 
 #[tauri::command(async)]
 pub fn get_group(state: State<AppState>, group_id: String) -> Result<GroupWithKey, String> {
     let group = state.store.get(&group_id)?;
+    let key = groups::get_api_key(&group_id).ok();
+    let others: Vec<(Group, Option<String>)> = state
+        .store
+        .list()
+        .into_iter()
+        .filter(|g| g.id != group_id)
+        .map(|g| {
+            let k = groups::get_api_key(&g.id).ok();
+            (g, k)
+        })
+        .collect();
     Ok(GroupWithKey {
-        has_api_key: groups::get_api_key(&group_id).is_ok(),
+        shares_workspace_with: same_workspace(&group, &others, key.as_deref()),
+        has_api_key: key.is_some(),
         has_calendar_password: groups::get_calendar_password(&group_id).is_ok(),
         has_meta_token: groups::get_meta_token(&group_id).is_some(),
         group,
@@ -384,5 +410,27 @@ pub fn show_window(app: tauri::AppHandle) {
         let _ = w.unminimize();
         let _ = w.show();
         let _ = w.set_focus();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn g(id: &str, server: &str) -> Group {
+        Group { id: id.into(), name: format!("Group {id}"), server: server.into(), customer_id: None, calendar_url: None, calendar_user: None, calendar_prefix: None }
+    }
+
+    #[test]
+    fn spots_groups_sharing_a_postiz_workspace() {
+        let me = g("1", "https://p.example");
+        let others = vec![
+            (g("2", "https://p.example"), Some("KEY".into())),
+            (g("3", "https://p.example"), Some("OTHER".into())),
+            (g("4", "https://q.example"), Some("KEY".into())),
+            (g("5", "https://p.example"), None),
+        ];
+        assert_eq!(same_workspace(&me, &others, Some("KEY")), vec!["Group 2".to_string()]);
+        assert!(same_workspace(&me, &others, None).is_empty());
     }
 }

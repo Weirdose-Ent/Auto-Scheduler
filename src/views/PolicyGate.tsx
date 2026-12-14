@@ -79,7 +79,7 @@ export default function PolicyGate({ onAccepted }: { onAccepted: () => void }) {
         </label>
         <label className="tick">
           <input type="checkbox" checked={ticked} onChange={(e) => setTicked(e.target.checked)} />
-          <span>I've read and agree to the Privacy Policy and Terms</span>
+          <span>I've read the Privacy Policy and agree to the Terms</span>
         </label>
         {error && <p className="error-text">{error}</p>}
         <button className="primary" disabled={!status || !ticked || !name.trim() || busy} onClick={accept} data-sound="confirm">

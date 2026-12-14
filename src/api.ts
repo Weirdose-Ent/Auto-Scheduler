@@ -9,7 +9,7 @@ export type Group = {
   calendarUser?: string | null;
   calendarPrefix?: string | null;
 };
-export type GroupWithKey = Group & { hasApiKey: boolean; hasCalendarPassword: boolean; hasMetaToken: boolean };
+export type GroupWithKey = Group & { hasApiKey: boolean; hasCalendarPassword: boolean; hasMetaToken: boolean; sharesWorkspaceWith: string[] };
 export type SyncStatus = { enabled: boolean; lastSync?: string | null; error?: string | null };
 
 /** Research Technologies, published by Claude about once a day (format: research/README.md). */
@@ -280,7 +280,7 @@ export const STEP_ACTIONS: { id: string; label: string }[] = [
 
 export const KIND_LABEL: Record<TimelineKind, string> = { event: "Event", campaign: "Campaign", date: "Important date" };
 
-export type Person = { id: string; name: string; color: string; login?: string | null };
+export type Person = { id: string; name: string; color: string; login?: string | null; email?: string | null };
 export type Project = { id: string; name: string; archived?: boolean };
 export type Team = { people: Person[]; projects: Project[]; postProjects: Record<string, string>; feedToken?: string | null; updatedAt?: string | null };
 

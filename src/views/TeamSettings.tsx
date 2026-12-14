@@ -128,6 +128,24 @@ export default function TeamSettings({ group }: { group: Group | null }) {
             </Fragment>
           ))}
         </div>
+        <p className="note">
+          Phone site email for each person. Only the people listed here can open this group on view.weirdose.com, so other
+          groups' people never see it. Use the email they sign in to the phone site with.
+        </p>
+        <div className="kv">
+          {team.people.map((p, i) => (
+            <Fragment key={i}>
+              <span>{p.name || "New person"}</span>
+              <input
+                type="email"
+                value={p.email ?? ""}
+                onChange={(e) => setPerson(i, { email: e.target.value })}
+                placeholder="name@example.com"
+                aria-label={`${p.name} phone site email`}
+              />
+            </Fragment>
+          ))}
+        </div>
         <div className="row">
           <button onClick={async () => revealItemInDir(await api.teamFile(group.id))}>Show the team file</button>
         </div>

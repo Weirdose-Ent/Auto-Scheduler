@@ -79,7 +79,7 @@ pub fn snapshot_key(group_id: &str) -> String {
 }
 
 async fn delete(http: &reqwest::Client, url: &str, token: &str) -> Result<(), String> {
-    let res = http.delete(url).bearer_auth(token).send().await.map_err(|e| format!("Cloudflare: {e}"))?;
+    let res = http.delete(url).bearer_auth(token).send().await.map_err(|e| format!("Cloudflare: {}", e.without_url()))?;
     if res.status().is_success() || res.status() == reqwest::StatusCode::NOT_FOUND {
         Ok(())
     } else {
@@ -95,7 +95,7 @@ async fn put(http: &reqwest::Client, url: &str, token: &str, body: String) -> Re
         .body(body)
         .send()
         .await
-        .map_err(|e| format!("Cloudflare: {e}"))?;
+        .map_err(|e| format!("Cloudflare: {}", e.without_url()))?;
     if res.status().is_success() {
         return Ok(());
     }
@@ -140,6 +140,11 @@ pub async fn publish(state: &AppState) -> Result<Option<PublishStatus>, String> 
         if let Some(json) = crate::research::for_phone_site(&state.store).await {
             put(&http, &format!("{base}/research.json"), &tok, json).await?;
         }
+        // Who may open each group on the phone site. Written before groups.json so a
+        // new group is never listed before its viewers are known.
+        let viewers: Vec<(String, Vec<String>)> =
+            snaps.iter().map(|s| (s.group.id.clone(), crate::team::viewer_emails(&crate::team::read(&state.store, &s.group.id)))).collect();
+        put(&http, &format!("{base}/access.json"), &tok, access_json(&viewers)?).await?;
         let index: Vec<_> = snaps.iter().map(|s| s.group.clone()).collect();
         put(&http, &format!("{base}/groups.json"), &tok, snapshot::index_json(&index)?).await
     }
@@ -153,6 +158,16 @@ pub async fn publish(state: &AppState) -> Result<Option<PublishStatus>, String> 
         Some(e) => Err(e.clone()),
         None => Ok(Some(status)),
     }
+}
+
+/// access.json: site group id -> the emails allowed to open it (the phone
+/// site's worker checks the signed-in email against this). A group with no
+/// emails yet is left out: the worker then only shows it while it is the only
+/// group, so adding a second group can never open one group to another's people.
+pub fn access_json(viewers: &[(String, Vec<String>)]) -> Result<String, String> {
+    let map: std::collections::BTreeMap<String, &Vec<String>> =
+        viewers.iter().filter(|(_, emails)| !emails.is_empty()).map(|(id, emails)| (site_id(id), emails)).collect();
+    serde_json::to_string(&map).map_err(|e| e.to_string())
 }
 
 /// KV keys go in the URL path, so slashes must be encoded.
@@ -218,5 +233,16 @@ mod tests {
         assert!(!valid_id("short"));
         assert_eq!(snapshot_key("ab-12/../x"), "g/ab-12x/snapshot.json");
         assert_eq!(urlencode("g/ab-1/snapshot.json"), "g%2Fab-1%2Fsnapshot.json");
+    }
+
+    #[test]
+    fn access_list_per_group() {
+        let json = access_json(&[
+            ("g-1".into(), vec!["a@x.com".into()]),
+            ("g/2".into(), vec!["b@y.com".into(), "c@y.com".into()]),
+            ("g-3".into(), vec![]),
+        ])
+        .unwrap();
+        assert_eq!(json, r#"{"g-1":["a@x.com"],"g2":["b@y.com","c@y.com"]}"#);
     }
 }

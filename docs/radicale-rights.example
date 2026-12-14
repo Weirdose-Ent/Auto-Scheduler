@@ -1,0 +1,54 @@
+# Radicale rights for Daily Dose: each group's calendars are open only to that
+# group's people. Copy to radicale/config/rights on the Postiz PC, put the real
+# logins in, then restart Radicale (docker compose restart radicale).
+#
+# The first section that matches wins; anything that matches no section is refused.
+# Logins are listed with ^(...)$ so "Leon" can't also match "Leon2".
+#
+# When a group is added: add a [group-<prefix>] section with its people.
+# When someone leaves: take their login out of every section and out of users.
+
+# Everyone signed in can see that the server exists and use their own area.
+[root]
+user: .+
+collection:
+permissions: R
+
+[principal]
+user: .+
+collection: {user}
+permissions: RW
+
+[own-calendars]
+user: .+
+collection: {user}/[^/]+
+permissions: rw
+
+# The person who runs the server can create new group calendars under "team".
+[team-admin]
+user: ^(Leon)$
+collection: team
+permissions: RW
+
+# "What's working" research: written by Claude, read by everyone.
+[research-write]
+user: ^(Leon|claude)$
+collection: team/research
+permissions: RWrw
+
+[research-read]
+user: .+
+collection: team/research
+permissions: Rr
+
+# One section per group: its calendars are team/<prefix>-todo and team/<prefix>-timeline.
+[group-weirdose]
+user: ^(Leon|JemW|JamesSkip|claude)$
+collection: team/weirdose-[^/]+
+permissions: rw
+
+# Example for a client group with prefix "acme":
+# [group-acme]
+# user: ^(Leon|AcmeSam)$
+# collection: team/acme-[^/]+
+# permissions: rw

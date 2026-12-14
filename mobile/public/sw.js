@@ -14,6 +14,9 @@ self.addEventListener("fetch", (e) => {
         if (res.ok && res.type === "basic") {
           const copy = res.clone();
           caches.open(CACHE).then((c) => c.put(req, copy));
+        } else if (res.status === 401 || res.status === 403) {
+          // Signed out, or no longer allowed to see this group: forget this phone's copy too.
+          caches.open(CACHE).then((c) => c.delete(req));
         }
         return res;
       })

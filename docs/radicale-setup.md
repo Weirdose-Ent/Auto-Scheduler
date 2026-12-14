@@ -25,6 +25,14 @@ show up in Apple Calendar and Apple Reminders.
    script stores only a bcrypt hash and starts (or restarts) Radicale.
 3. Check it: open `https://cal.weirdose.com` in a browser and sign in.
 
+## Who can open which group's calendars
+
+`radicale/config/rights` decides this. Use `docs/radicale-rights.example`: each
+group gets a section listing its people's logins, so one group's people can't open
+another group's To-Dos or Timeline. Add a section when you add a group, and take a
+login out when someone leaves. Someone without access sees "This calendar login
+isn't allowed to open this group's shared lists" in the app.
+
 ## In the app (each computer)
 
 Settings → Groups → edit the group → "Shared To-Do list and Timeline":
