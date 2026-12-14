@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 // The built-in list, shared with the shorts script (resolve/censor_words.txt).
 import BUILT_IN from "../../resolve/censor_words.txt?raw";
 
@@ -21,7 +21,7 @@ export const censorPrefs = {
   },
 };
 
-/** The on/off switch, used beside the caption looks, in the style editor and in Settings → Shorts. */
+/** The on/off switch, used beside the caption looks and in Settings → Shorts. */
 export function CensorToggle({ disabled, onEditWords }: { disabled?: boolean; onEditWords?: () => void }) {
   const [on, setOn] = useState(censorPrefs.on());
   return (
@@ -36,12 +36,16 @@ export function CensorToggle({ disabled, onEditWords }: { disabled?: boolean; on
             setOn(e.target.checked);
           }}
         />
-        <span>
-          Hide swear words <span className="muted">(f*cked, d*ck)</span>
-        </span>
+        Hide swear words
       </label>
       {onEditWords && (
-        <button className="link small" onClick={onEditWords}>
+        <button
+          className="link small"
+          onClick={() => {
+            sessionStorage.setItem("openCensorWords", "1");
+            onEditWords();
+          }}
+        >
           Edit words
         </button>
       )}
@@ -55,8 +59,16 @@ export function CensorWordList() {
   const [saved, setSaved] = useState<string | null>(null);
   const own = censorPrefs.words() !== null;
   const changed = text !== (censorPrefs.words() ?? BUILT_IN);
+  // "Edit words" on Make shorts opens the list straight away.
+  const ref = useRef<HTMLDetailsElement>(null);
+  const [open] = useState(() => sessionStorage.getItem("openCensorWords") === "1");
+  useEffect(() => {
+    if (!open) return;
+    sessionStorage.removeItem("openCensorWords");
+    ref.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }, [open]);
   return (
-    <details className="advanced censor-words" id="censor-words">
+    <details ref={ref} open={open || undefined} className="advanced censor-words" id="censor-words">
       <summary>Words to hide {own ? "(your own list)" : "(built-in list)"}</summary>
       <p className="note">
         One word per line. The first vowel becomes a star and the word keeps its timing. <code>fuck*</code> also hides fucked and
