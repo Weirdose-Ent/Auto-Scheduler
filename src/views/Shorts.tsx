@@ -4,6 +4,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { api, CaptionStyle, Group, ShortsCheck, ShortsReport, ShortsSettings } from "../api";
 import CaptionStyleEditor from "./CaptionStyleEditor";
+import { CensorToggle, CensorWordList, censorPrefs } from "./CensorWords";
 
 /** Preview images of the built-in caption styles, made by resolve/make_previews.py:
  * <name>.jpg is the caption over a video frame, <name>.png just the words. */
@@ -178,6 +179,8 @@ export function ShortsSetup({ group }: { group: Group | null }) {
         />
         Stop before rendering, so I can check the edit in Resolve first
       </label>
+      <CensorToggle />
+      <CensorWordList />
 
       <details className="advanced">
         <summary>Advanced</summary>
@@ -402,6 +405,7 @@ export default function Shorts({
         noRender,
         layout: layout === "centre" ? "auto" : layout,
         captionStyle: chosen?.id,
+        ...(captions ? censorPrefs.forRun() : {}),
       });
       setReport(r);
       setDrafts({});
@@ -611,6 +615,7 @@ export default function Shorts({
                   .
                 </p>
               )}
+              <CensorToggle disabled={running} onEditWords={onOpenSettings} />
               {needsPillow && (
                 <div className="banner warn row-between">
                   <span>This look needs a small free add-on for Python (Pillow). Without it you get plain captions.</span>

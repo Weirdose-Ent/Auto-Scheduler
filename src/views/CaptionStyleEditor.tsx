@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, CaptionStyle, FontFamily, Group } from "../api";
+import { CensorToggle } from "./CensorWords";
 
 /** Caption style JSON, as in resolve/styles (overlay mode). Loose on purpose: styles carry extra keys. */
 type Style = Record<string, any>;
@@ -342,6 +343,8 @@ export default function CaptionStyleEditor({
               {!isBlock && <Num label="Rows at most" value={style.max_lines ?? 2} min={1} max={4} onChange={(v) => set({ max_lines: v })} />}
               <Num label="Characters at most" value={style.max_chars ?? 0} min={0} max={60} onChange={(v) => set({ max_chars: v })} unit={style.max_chars ? "" : " (no limit)"} />
             </div>
+            <CensorToggle />
+            <p className="note">Applies to every look. The list of words is in Shorts settings.</p>
           </Section>
 
           <Section title="Colour and highlight" hint={colourHint}>

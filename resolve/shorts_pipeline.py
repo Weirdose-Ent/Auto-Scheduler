@@ -39,6 +39,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
+from censor import load_words  # noqa: E402
 from captions import Caption, build_captions, build_phrases, frames_to_timecode, phrase_text, to_srt  # noqa: E402
 from faces import choose_layout, count_faces  # noqa: E402
 
@@ -226,10 +227,15 @@ def apply_text_style(tool, style: dict, text: str) -> None:
 # --------------------------------------------------------------------------
 
 class Pipeline:
+    censor: list[str] | None = None
+
     def __init__(self, resolve, args, style: dict):
         self.resolve = resolve
         self.args = args
         self.style = style
+        # Swear words to hide in captions (None = leave them).
+        listed = getattr(args, "censor", None)
+        self.censor = load_words(None if listed == "default" else listed) if listed else None
         self.pm = resolve.GetProjectManager()
         self.project = None
         self.media_pool = None
@@ -398,9 +404,13 @@ class Pipeline:
             case=style.get("case", "as-is"),
             remove_punctuation=bool(style.get("remove_punctuation", False)),
             min_frames=int(style.get("min_frames", 2)),
+            censor=self.censor,
         )
         if style.get("mode", "textplus") == "subtitle":
             # Keep Resolve's subtitle track; it is burned in at render.
+            if self.censor:
+                log("  Note: this style burns in Resolve's own subtitles, so swear words aren't hidden on screen "
+                    "(the .srt file has them hidden).")
             return captions
 
         if captions:
@@ -432,6 +442,7 @@ class Pipeline:
             remove_punctuation=bool(style.get("remove_punctuation", False)),
             min_frames=int(style.get("min_frames", 2)),
             max_chars=int(style.get("max_chars", 0)),
+            censor=self.censor,
         )
         if not phrases:
             return []
@@ -675,6 +686,9 @@ def parse_args(argv=None):
     ap.add_argument("--blur", type=float, default=40, help="Background blur for the wide layout.")
     ap.add_argument("--no-reframe", action="store_true", help="Skip Smart Reframe (plain centre crop).")
     ap.add_argument("--no-captions", action="store_true")
+    ap.add_argument("--censor", metavar="LIST",
+                    help="Hide swear words in captions (f*ck). LIST is a word-list file, or 'default' for "
+                         "censor_words.txt.")
     ap.add_argument("--no-render", action="store_true", help="Stop before rendering, to check things in Resolve.")
     ap.add_argument("--no-launch", action="store_true", help="Fail instead of opening Resolve.")
     ap.add_argument("--timeout", type=int, default=1800, help="Seconds to wait for each Resolve job.")

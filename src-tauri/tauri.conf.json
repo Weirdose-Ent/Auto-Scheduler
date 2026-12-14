@@ -41,6 +41,7 @@
     "resources": {
       "../resolve/*.py": "resolve/",
       "../resolve/README.md": "resolve/README.md",
+      "../resolve/censor_words.txt": "resolve/censor_words.txt",
       "../resolve/styles/*.json": "resolve/styles/",
       "../resolve/styles/presets/*.json": "resolve/styles/presets/",
       "../resolve/fonts/*.ttf": "resolve/fonts/",
