@@ -4,16 +4,18 @@ About ten minutes. Ask Leon for anything marked *from Leon*.
 
 ## 1. Get the installer
 
-From the latest build on GitHub (Actions → "Build desktop app" → newest green run → Artifacts),
-or a release on the Releases page:
+From the newest release: https://github.com/Weirdose-Ent/auto-scheduler/releases/latest
+(no GitHub account needed), or ask Leon to send it:
 
-- **Windows:** `Daily Dose_<version>_x64-setup.exe`. Run it. If SmartScreen warns,
+- **Windows:** `Daily.Dose_<version>_x64-setup.exe`. Run it. If SmartScreen warns,
   choose *More info → Run anyway*.
-- **Mac (Apple Silicon or Intel):** the `.dmg`. Drag Daily Dose into Applications.
-  The app isn't signed yet, so the first time **right-click it → Open → Open**. After
-  that it opens normally.
+- **Mac (Apple Silicon or Intel):** `Daily.Dose_<version>_universal.dmg`. Drag Daily Dose into Applications.
+  The app isn't signed yet, so the first time **right-click it → Open → Open** (on newer
+  macOS: *System Settings → Privacy & Security → Open Anyway*). After that it opens normally.
 
-Installing a newer version over the top keeps your settings.
+**You only do this once.** From 0.5.0 the app updates itself: a green bar says *A new
+version is ready*, press *Restart now*. Settings, groups and posts are kept. Profile
+menu → *Updates* checks straight away. See [updates.md](updates.md).
 
 **Had the app when it was called Auto Scheduler?** Daily Dose installs next to it
 instead of over it. Your group, settings and passwords carry over by themselves.
@@ -32,7 +34,7 @@ instead of over it. Your group, settings and passwords carry over by themselves.
    the key and the shared To-Do list and Timeline are set up for you.
 3. (No invite? *Set up a group myself instead*, then fill in Advanced with the
    details *from Leon*.)
-4. **This computer:** turn on *Open at login* and the keyboard shortcut
+4. **Settings → Themes & accessibility:** turn on *Open at login* and the keyboard shortcut
    (Cmd/Ctrl+Shift+Space) if you like.
 
 Keys and passwords go in the Mac Keychain / Windows Credential Manager, never in a file.
@@ -54,7 +56,7 @@ Only needed on computers that turn landscape clips into 9:16 shorts.
 Open `https://view.weirdose.com` on your phone and sign in with your team email (a
 code is emailed to you). *Share → Add to Home Screen* makes it an app icon. It's view
 only. Only one computer (usually Leon's) needs the Cloudflare details in
-Settings → Phone site, and it keeps the site up to date.
+Settings → Groups → *Phone site · team only*, and it keeps the site up to date.
 
 ## Problems
 
@@ -67,4 +69,4 @@ Settings → Phone site, and it keeps the site up to date.
 
 ## Credits
 
-Interface sounds: "Interface Sounds" by Kenney (www.kenney.nl), CC0 1.0 (public domain). Licence file: `src/assets/sounds/LICENSE-Kenney-CC0.txt`. Turn them off in Settings → This computer.
+Interface sounds: "Interface Sounds" by Kenney (www.kenney.nl), CC0 1.0 (public domain). Licence file: `src/assets/sounds/LICENSE-Kenney-CC0.txt`. Turn them off in Settings → Themes & accessibility.

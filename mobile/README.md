@@ -22,7 +22,7 @@ the desktop app.
    `access.json` in KV. `groups.json` only lists the person's own groups. A group
    with no emails yet is only shown while it's the only group. See `docs/SECURITY.md`.
 
-The site also has a Research tab: the desktop app uploads one shared `research.json` (Research Technologies, read from the team calendar server) with every publish.
+The site also has a **Working** tab (What's working, called Research before 13 Dec): the desktop app uploads one shared `research.json` (read from the team calendar server) with every publish.
 
 The snapshot holds the schedule, To-Dos, Timeline and the last 30 days of saved
 post analytics (views and likes). Hook scores show "not enough data yet" until

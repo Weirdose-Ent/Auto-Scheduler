@@ -772,6 +772,15 @@ button.on-toggle { background: var(--accent-soft); color: var(--accent-ink); bor
 .heat-ramp { flex: 1; height: 8px; border-radius: 4px; background: linear-gradient(90deg in oklab, var(--sunken), var(--accent)); }
 .best-side .small { font-size: 11.5px; margin: 0; }
 @media (max-width: 900px) { .best-body { grid-template-columns: 1fr; } }
+/* Settings → Connected platforms */
+.platform-access .platform-access-rows { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 8px; }
+.platform-access .platform-access-rows .note { margin: 4px 0 8px; }
+/* New post: TikTok disclosure and the "by posting you agree" line */
+.disclosure { margin-top: 8px; }
+.disclosure .check-indent { margin-left: 26px; display: flex; flex-direction: column; gap: 4px; }
+.consent-line { margin: 8px 0 0; }
+.post-preview { display: block; max-height: 240px; max-width: 100%; margin-top: 8px; border-radius: 8px; background: #000; }
+
 /* Hide swear words (captions) */
 .censor-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .censor-toggle .check { margin: 0; }

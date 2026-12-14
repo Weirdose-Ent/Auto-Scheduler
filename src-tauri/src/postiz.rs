@@ -102,8 +102,9 @@ pub struct Media {
 }
 
 /// Per-platform choices from the "New post" form. Anything left out uses the
-/// team default. TikTok always goes as an inbox draft (team decision), so its
-/// posting method is not an option.
+/// team default. TikTok goes as an inbox draft unless "Post directly" is picked
+/// (team decision: inbox by default). Direct posts follow TikTok's Content
+/// Sharing Guidelines, see docs/platform-audits.md.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct PlatformOptions {
@@ -117,6 +118,14 @@ pub struct PlatformOptions {
     pub tiktok_allow_comments: Option<bool>,
     pub tiktok_allow_duet: bool,
     pub tiktok_allow_stitch: bool,
+    /// Post straight to TikTok (DIRECT_POST) instead of sending an inbox draft.
+    pub tiktok_direct_post: bool,
+    /// "Disclose commercial content" switch (TikTok direct posts).
+    pub tiktok_commercial: bool,
+    /// Promotes the creator's own business: labelled "Promotional content".
+    pub tiktok_your_brand: bool,
+    /// Paid partnership with a third party: labelled "Paid partnership".
+    pub tiktok_branded_content: bool,
     /// post | story (a video "post" goes out as a Reel)
     pub instagram_post_type: Option<String>,
     pub instagram_collaborators: Vec<String>,
@@ -145,10 +154,33 @@ impl PlatformOptions {
         if self.instagram_trial && self.instagram_post_type.as_deref() == Some("story") {
             return Err("A story can't be a trial reel".into());
         }
+        self.validate_tiktok()?;
         if let Some(c) = self.cover_seconds {
             if !(0.0..=3600.0).contains(&c) {
                 return Err("Cover frame must be within the video".into());
             }
+        }
+        Ok(())
+    }
+}
+
+impl PlatformOptions {
+    /// TikTok's rules for direct posts (Content Sharing Guidelines): the person
+    /// picks who can view (no default), a commercial disclosure names what it
+    /// promotes, and branded content can't be private.
+    fn validate_tiktok(&self) -> Result<(), String> {
+        if !self.tiktok_direct_post {
+            return Ok(());
+        }
+        let privacy = self.tiktok_privacy.as_deref().filter(|p| !p.is_empty());
+        let Some(privacy) = privacy else {
+            return Err("Choose who can view the TikTok post".into());
+        };
+        if self.tiktok_commercial && !self.tiktok_your_brand && !self.tiktok_branded_content {
+            return Err("You need to indicate if your content promotes yourself, a third party, or both.".into());
+        }
+        if self.tiktok_commercial && self.tiktok_branded_content && privacy == "SELF_ONLY" {
+            return Err("Branded content visibility cannot be set to private.".into());
         }
         Ok(())
     }
@@ -183,8 +215,8 @@ pub struct NewPost {
     pub options: PlatformOptions,
 }
 
-/// Per-platform settings for short-form video. TikTok always goes as an inbox
-/// draft (UPLOAD) per the team's decision; the owner finishes it in TikTok.
+/// Per-platform settings for short-form video. TikTok goes as an inbox draft
+/// (UPLOAD, team default) unless the form picked "Post directly".
 /// Call `PlatformOptions::validate` first; invalid choices fall back to defaults here.
 pub fn platform_settings(identifier: &str, title: Option<&str>, content: &str, o: &PlatformOptions) -> Value {
     let fallback_title: String = content.lines().next().unwrap_or("").chars().take(100).collect();
@@ -238,17 +270,22 @@ pub fn platform_settings(identifier: &str, title: Option<&str>, content: &str, o
             }
             v
         }
-        "tiktok" => json!({
-            "__type": "tiktok",
-            "title": title.chars().take(90).collect::<String>(),
-            "privacy_level": pick(&o.tiktok_privacy, &TIKTOK_PRIVACY, "PUBLIC_TO_EVERYONE").unwrap_or("PUBLIC_TO_EVERYONE"),
-            "duet": o.tiktok_allow_duet,
-            "stitch": o.tiktok_allow_stitch,
-            "comment": o.tiktok_allow_comments.unwrap_or(true),
-            "autoAddMusic": "no",
-            "brand_content_toggle": false, "brand_organic_toggle": false,
-            "content_posting_method": "UPLOAD"
-        }),
+        "tiktok" => {
+            let commercial = o.tiktok_direct_post && o.tiktok_commercial;
+            json!({
+                "__type": "tiktok",
+                "title": title.chars().take(90).collect::<String>(),
+                // Inbox drafts ignore this (the owner picks it in TikTok); direct posts must carry the person's own choice.
+                "privacy_level": pick(&o.tiktok_privacy, &TIKTOK_PRIVACY, "SELF_ONLY").unwrap_or("SELF_ONLY"),
+                "duet": o.tiktok_allow_duet,
+                "stitch": o.tiktok_allow_stitch,
+                "comment": o.tiktok_allow_comments.unwrap_or(false),
+                "autoAddMusic": "no",
+                "brand_organic_toggle": commercial && o.tiktok_your_brand,
+                "brand_content_toggle": commercial && o.tiktok_branded_content,
+                "content_posting_method": if o.tiktok_direct_post { "DIRECT_POST" } else { "UPLOAD" }
+            })
+        }
         other => json!({ "__type": other }),
     }
 }
@@ -465,10 +502,42 @@ mod tests {
     }
 
     #[test]
-    fn tiktok_always_goes_as_inbox_draft() {
+    fn tiktok_defaults_to_inbox_draft() {
         let s = default_settings("tiktok", None, "Hook line\nmore");
         assert_eq!(s["content_posting_method"], "UPLOAD");
         assert_eq!(s["title"], "Hook line");
+    }
+
+    #[test]
+    fn tiktok_direct_post_follows_tiktok_rules() {
+        let mut o = PlatformOptions { tiktok_direct_post: true, ..Default::default() };
+        assert!(o.validate().is_err(), "who can view has no default");
+        o.tiktok_privacy = Some("PUBLIC_TO_EVERYONE".into());
+        assert!(o.validate().is_ok());
+        o.tiktok_commercial = true;
+        assert!(o.validate().is_err(), "commercial needs Your brand or Branded content");
+        o.tiktok_branded_content = true;
+        assert!(o.validate().is_ok());
+        o.tiktok_privacy = Some("SELF_ONLY".into());
+        assert!(o.validate().is_err(), "branded content can't be private");
+        o.tiktok_branded_content = false;
+        o.tiktok_your_brand = true;
+        assert!(o.validate().is_ok(), "your brand alone may be private");
+        o.tiktok_privacy = Some("FOLLOWER_OF_CREATOR".into());
+        let s = platform_settings("tiktok", None, "cap", &o);
+        assert_eq!(s["content_posting_method"], "DIRECT_POST");
+        assert_eq!(s["brand_organic_toggle"], true);
+        assert_eq!(s["brand_content_toggle"], false);
+        assert_eq!(s["comment"], false, "interactions are off unless ticked");
+    }
+
+    #[test]
+    fn tiktok_inbox_draft_never_sends_labels() {
+        let o = PlatformOptions { tiktok_commercial: true, tiktok_branded_content: true, ..Default::default() };
+        assert!(o.validate().is_ok());
+        let s = platform_settings("tiktok", None, "cap", &o);
+        assert_eq!(s["content_posting_method"], "UPLOAD");
+        assert_eq!(s["brand_content_toggle"], false);
     }
 
     #[test]
