@@ -74,8 +74,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Apple-chip runner; builds one universal app for Apple-chip and Intel Macs.
-          - platform: macos-15
+          # Intel runner (more often free than Apple-chip); builds one universal app.
+          - platform: macos-15-intel
             args: --target universal-apple-darwin
           - platform: windows-latest
             args: ""

@@ -38,10 +38,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Apple-chip Mac runner (the larger pool; the Intel pool often had no free
-          # machine). It builds one universal app for both Apple-chip and Intel Macs,
-          # and the step after the build fails if the Intel part is missing.
-          - platform: macos-15
+          # Intel Mac runner. Tried the Apple-chip pool (PR 36, 14 Dec): it found no
+          # free machine 4 times in a row while this pool did. It builds one universal
+          # app for Apple-chip and Intel Macs; the step after the build fails if the
+          # Intel part is missing.
+          - platform: macos-15-intel
             args: --target universal-apple-darwin
           - platform: windows-latest
             args: ""
