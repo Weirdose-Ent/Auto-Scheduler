@@ -112,10 +112,11 @@ jobs:
         shell: bash
         run: |
           # The app must work on Intel Macs. Fail the build unless the app holds both kinds of code.
-          set -e
-          app=$(ls -d src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app | head -1)
-          bin="$app/Contents/MacOS/$(defaults read "$PWD/$app/Contents/Info" CFBundleExecutable)"
-          archs=$(lipo -archs "$bin")
-          echo "$bin: $archs"
+          app=$(find src-tauri/target -type d -path "*/release/bundle/macos/*.app" -prune | head -1)
+          [[ -n "$app" ]] || { echo "::error::No Mac app found under src-tauri/target"; find src-tauri/target -maxdepth 4 -type d -name bundle; exit 1; }
+          exe=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$app/Contents/Info.plist") || { echo "::error::Could not read $app/Contents/Info.plist"; exit 1; }
+          bin="$app/Contents/MacOS/$exe"
+          archs=$(lipo -archs "$bin") || { echo "::error::lipo could not read $bin"; ls -la "$app/Contents/MacOS"; exit 1; }
+          echo "::notice::$bin holds: $archs"
           [[ " $archs " == *" x86_64 "* ]] || { echo "::error::Mac app has no Intel (x86_64) code"; exit 1; }
           [[ " $archs " == *" arm64 "* ]] || { echo "::error::Mac app has no Apple-chip (arm64) code"; exit 1; }
