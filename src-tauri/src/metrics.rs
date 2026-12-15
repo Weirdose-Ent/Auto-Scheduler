@@ -27,6 +27,9 @@ pub fn open(store: &GroupStore, group_id: &str) -> Result<Connection, String> {
          CREATE TABLE IF NOT EXISTS post_metrics (
              post_id TEXT NOT NULL, label TEXT NOT NULL, value REAL NOT NULL, fetched_at TEXT NOT NULL,
              PRIMARY KEY (post_id, label));
+         CREATE TABLE IF NOT EXISTS account_window (
+             account_id TEXT NOT NULL, label TEXT NOT NULL, days INTEGER NOT NULL, value REAL NOT NULL, fetched_at TEXT NOT NULL,
+             PRIMARY KEY (account_id, label, days));
          CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);",
     )
     .map_err(|e| e.to_string())?;
@@ -69,9 +72,39 @@ pub fn post_totals(reply: &Value) -> BTreeMap<String, f64> {
     out
 }
 
-pub fn save_account(db: &Connection, account_id: &str, reply: &Value) -> Result<usize, String> {
+/// Labels whose reply is one total for the whole period rather than a value per day.
+/// Instagram's likes, views, comments, shares, saves and replies come back like this
+/// (Meta's `total_value`), dated the day they were fetched.
+pub fn window_labels(reply: &Value) -> BTreeSet<String> {
+    reply
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|s| s.get("data").and_then(Value::as_array).is_some_and(|d| d.len() == 1))
+        .filter_map(|s| s.get("label").and_then(Value::as_str).map(String::from))
+        .collect()
+}
+
+/// Saves an account's reply for a `days`-long period. Daily values go into the daily
+/// history. Period totals are kept per period length instead: adding them up day by
+/// day would count the same likes once for every day the app refreshed.
+pub fn save_account(db: &Connection, account_id: &str, days: i64, reply: &Value, now: DateTime<Utc>) -> Result<usize, String> {
+    let windows = window_labels(reply);
     let mut n = 0;
     for (label, day, v) in points(reply) {
+        if windows.contains(&label) {
+            // Earlier versions saved these as daily values: drop them.
+            db.execute("DELETE FROM account_metrics WHERE account_id = ?1 AND label = ?2", params![account_id, label])
+                .map_err(|e| e.to_string())?;
+            n += db
+                .execute(
+                    "INSERT INTO account_window VALUES (?1, ?2, ?3, ?4, ?5)
+                     ON CONFLICT(account_id, label, days) DO UPDATE SET value = excluded.value, fetched_at = excluded.fetched_at",
+                    params![account_id, label, days, v, now.to_rfc3339()],
+                )
+                .map_err(|e| e.to_string())?;
+            continue;
+        }
         n += db
             .execute(
                 "INSERT INTO account_metrics VALUES (?1, ?2, ?3, ?4)
@@ -146,7 +179,18 @@ pub async fn refresh_group(store: &GroupStore, group: &Group, client: &PostizCli
     }
     for a in accounts.iter().filter(|a| !a.disabled && !lapsed.contains(&a.id)) {
         match client.account_analytics(&a.id, 30).await {
-            Ok(v) => account_replies.push((a.id.clone(), v)),
+            Ok(v) => {
+                // Period totals can't be cut into 7 or 90 days, so ask for those too.
+                let extra = !window_labels(&v).is_empty();
+                account_replies.push((a.id.clone(), 30, v));
+                if extra {
+                    for d in [7, 90] {
+                        if let Ok(v) = client.account_analytics(&a.id, d as u32).await {
+                            account_replies.push((a.id.clone(), d, v));
+                        }
+                    }
+                }
+            }
             Err(e) => problems.push(format!("{}: {e}", a.name)),
         }
     }
@@ -183,8 +227,8 @@ pub async fn refresh_group(store: &GroupStore, group: &Group, client: &PostizCli
     store.write_cache(&group.id, "published.json", &known)?;
 
     let db = open(store, &group.id)?;
-    for (id, v) in &account_replies {
-        save_account(&db, id, v)?;
+    for (id, days, v) in &account_replies {
+        save_account(&db, id, *days, v, now)?;
     }
     for (id, v) in &post_replies {
         save_post(&db, id, v, now)?;
@@ -300,15 +344,23 @@ pub fn account_history(
 
 /// The few headline numbers the Overview adds up across platforms. Postiz names
 /// metrics differently per platform, so labels are matched by keywords.
-pub const CATEGORIES: [(&str, &[&str]); 5] = [
+pub const CATEGORIES: [(&str, &[&str]); 6] = [
     ("Followers", &["follower", "subscriber", "fans"]),
+    ("New followers", &[]),
     ("Views", &["view", "impression", "play"]),
     ("Likes", &["like", "reaction"]),
     ("Comments", &["comment"]),
     ("Shares", &["share"]),
 ];
 
+/// Follower labels that are new follows per day, not a running count: Instagram's
+/// `follower_count` and Facebook's `page_daily_follows`, as Postiz names them.
+pub const NEW_FOLLOWER_LABELS: [&str; 2] = ["Follower Count", "Page followers"];
+
 pub fn category_of(label: &str) -> Option<&'static str> {
+    if NEW_FOLLOWER_LABELS.contains(&label) {
+        return Some("New followers");
+    }
     let l = label.to_lowercase();
     // "Followers gained" style labels are changes, not running counts: leave them out.
     if l.contains("lost") || l.contains("gained") || l.contains("unfollow") {
@@ -333,9 +385,13 @@ pub struct OverviewItem {
 /// rows: (account id, platform, label, day, value). Followers count the latest day per
 /// account; everything else is summed over the period. One label per account and
 /// category (the first in alphabetical order) so e.g. "Views" and "Video views" don't double up.
-pub fn build_overview(rows: &[(String, String, String, String, f64)]) -> Vec<OverviewItem> {
+///
+/// windows: (account id, platform, label, value) period totals for the same period.
+/// They count towards the total and the platform split but have no daily line.
+pub fn build_overview(rows: &[(String, String, String, String, f64)], windows: &[(String, String, String, f64)]) -> Vec<OverviewItem> {
     let mut chosen: BTreeMap<(String, &'static str), String> = BTreeMap::new();
-    for (acc, _, label, _, _) in rows {
+    let labels = rows.iter().map(|(a, _, l, _, _)| (a, l)).chain(windows.iter().map(|(a, _, l, _)| (a, l)));
+    for (acc, label) in labels {
         if let Some(c) = category_of(label) {
             let e = chosen.entry((acc.clone(), c)).or_insert_with(|| label.clone());
             if label < e {
@@ -363,6 +419,15 @@ pub fn build_overview(rows: &[(String, String, String, String, f64)]) -> Vec<Ove
             *item.by_platform.entry(platform.clone()).or_default() += v;
         }
     }
+    for (acc, platform, label, v) in windows {
+        let Some(c) = category_of(label) else { continue };
+        if c == "Followers" || chosen.get(&(acc.clone(), c)) != Some(label) {
+            continue;
+        }
+        let item = items.entry(c).or_insert_with(|| OverviewItem { category: c.into(), ..Default::default() });
+        item.total += v;
+        *item.by_platform.entry(platform.clone()).or_default() += v;
+    }
     for ((_, c), (_, v, platform)) in latest {
         let item = items.get_mut(c).unwrap();
         item.total += v;
@@ -376,7 +441,12 @@ pub fn build_overview(rows: &[(String, String, String, String, f64)]) -> Vec<Ove
 pub fn analytics_overview(state: State<AppState>, group_id: String, days: i64) -> Result<Vec<OverviewItem>, String> {
     state.store.get(&group_id)?;
     let accounts: Vec<Integration> = state.store.read_cache(&group_id, "accounts.json").unwrap_or_default();
-    let db = open(&state.store, &group_id)?;
+    overview_for(&state.store, &group_id, &accounts, days)
+}
+
+/// The Overview totals for `accounts` (the group's own; others are left out).
+pub fn overview_for(store: &GroupStore, group_id: &str, accounts: &[Integration], days: i64) -> Result<Vec<OverviewItem>, String> {
+    let db = open(store, group_id)?;
     let since = (Utc::now() - Duration::days(days.clamp(1, 3650))).format("%Y-%m-%d").to_string();
     let mut stmt = db
         .prepare("SELECT account_id, label, day, value FROM account_metrics WHERE day >= ?1")
@@ -391,7 +461,20 @@ pub fn analytics_overview(state: State<AppState>, group_id: String, days: i64) -
             Some((acc, a.identifier.clone(), label, day, v))
         })
         .collect();
-    Ok(build_overview(&rows))
+    // Period totals saved for exactly this period length (7, 30 or 90 days).
+    let mut stmt = db
+        .prepare("SELECT account_id, label, value FROM account_window WHERE days = ?1")
+        .map_err(|e| e.to_string())?;
+    let windows: Vec<(String, String, String, f64)> = stmt
+        .query_map(params![days], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, f64>(2)?)))
+        .map_err(|e| e.to_string())?
+        .filter_map(Result::ok)
+        .filter_map(|(acc, label, v)| {
+            let a = accounts.iter().find(|a| a.id == acc && !a.disabled)?;
+            Some((acc, a.identifier.clone(), label, v))
+        })
+        .collect();
+    Ok(build_overview(&rows, &windows))
 }
 
 fn csv_cell(s: &str) -> String {
@@ -466,19 +549,59 @@ mod tests {
             r("ig", "instagram", "Followers", "2026-12-02", 110.0),
             r("ig", "instagram", "Views", "2026-12-01", 50.0),
             r("ig", "instagram", "Views", "2026-12-02", 70.0),
-            r("fb", "facebook", "Page followers", "2026-12-02", 40.0),
+            r("fb", "facebook", "Page followers", "2026-12-01", 2.0),
+            r("fb", "facebook", "Page followers", "2026-12-02", 3.0),
             r("fb", "facebook", "Media views", "2026-12-02", 30.0),
             r("yt", "youtube", "Subscribers gained", "2026-12-02", 5.0),
         ];
-        let o = build_overview(&rows);
+        let o = build_overview(&rows, &[]);
         let get = |c: &str| o.iter().find(|i| i.category == c).unwrap();
-        assert_eq!(get("Followers").total, 150.0); // latest IG + FB, "gained" ignored
+        assert_eq!(get("Followers").total, 110.0); // latest IG, "gained" ignored
+        assert_eq!(get("New followers").total, 5.0); // Facebook's daily follows add up
         assert_eq!(get("Views").total, 150.0);
         assert_eq!(get("Views").by_platform["instagram"], 120.0);
         assert_eq!(get("Views").daily["2026-12-02"], 100.0);
         assert_eq!(get("Views").daily_by_platform["instagram"]["2026-12-02"], 70.0);
         assert_eq!(get("Views").daily_by_platform["facebook"]["2026-12-02"], 30.0);
         assert_eq!(o[0].category, "Followers");
+    }
+
+    #[test]
+    fn period_totals_count_once() {
+        let r = |l: &str, d: &str, v: f64| ("ig".to_string(), "instagram".to_string(), l.to_string(), d.to_string(), v);
+        let w = |l: &str, v: f64| ("ig".to_string(), "instagram".to_string(), l.to_string(), v);
+        let rows = vec![r("Follower Count", "2026-12-01", 1.0), r("Follower Count", "2026-12-02", 2.0)];
+        let o = build_overview(&rows, &[w("Likes", 538.0), w("Views", 14332.0)]);
+        let get = |c: &str| o.iter().find(|i| i.category == c).unwrap();
+        assert_eq!(get("Likes").total, 538.0);
+        assert_eq!(get("Views").total, 14332.0);
+        assert!(get("Views").daily.is_empty());
+        assert_eq!(get("New followers").total, 3.0);
+        assert!(o.iter().all(|i| i.category != "Followers"));
+    }
+
+    #[test]
+    fn period_totals_replace_old_daily_copies() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = GroupStore::new(tmp.path().to_path_buf());
+        let db = open(&store, "g1").unwrap();
+        // What earlier versions left behind: one 30-day total per refresh day.
+        for (d, v) in [("2026-12-11", 469.0), ("2026-12-12", 527.0)] {
+            db.execute("INSERT INTO account_metrics VALUES ('ig', 'Likes', ?1, ?2)", params![d, v]).unwrap();
+        }
+        let reply = json!([
+            { "label": "Reach", "data": [{ "total": 13, "date": "2026-12-12" }, { "total": 7, "date": "2026-12-13" }] },
+            { "label": "Likes", "data": [{ "total": 538, "date": "2026-12-14" }] }
+        ]);
+        for _ in 0..2 {
+            save_account(&db, "ig", 30, &reply, Utc::now()).unwrap();
+        }
+        let daily_likes: i64 = db.query_row("SELECT COUNT(*) FROM account_metrics WHERE label = 'Likes'", [], |r| r.get(0)).unwrap();
+        assert_eq!(daily_likes, 0);
+        let reach: i64 = db.query_row("SELECT COUNT(*) FROM account_metrics WHERE label = 'Reach'", [], |r| r.get(0)).unwrap();
+        assert_eq!(reach, 2);
+        let likes: f64 = db.query_row("SELECT value FROM account_window WHERE label = 'Likes' AND days = 30", [], |r| r.get(0)).unwrap();
+        assert_eq!(likes, 538.0);
     }
 
     #[test]
@@ -494,8 +617,8 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let store = GroupStore::new(tmp.path().to_path_buf());
         let db = open(&store, "g1").unwrap();
-        save_account(&db, "a", &reply()).unwrap();
-        save_account(&db, "a", &reply()).unwrap();
+        save_account(&db, "a", 30, &reply(), Utc::now()).unwrap();
+        save_account(&db, "a", 30, &reply(), Utc::now()).unwrap();
         let n: i64 = db.query_row("SELECT COUNT(*) FROM account_metrics", [], |r| r.get(0)).unwrap();
         assert_eq!(n, 3);
 

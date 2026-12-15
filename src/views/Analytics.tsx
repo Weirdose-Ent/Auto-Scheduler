@@ -12,7 +12,10 @@ const fmt = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 
 function headline(s: AnalyticsSeries) {
   const values = s.data.map((d) => num(d.total));
   if (values.length === 0) return { value: 0, note: "no data" };
-  if (/follower|subscriber|fans/i.test(s.label)) return { value: values[values.length - 1], note: "latest" };
+  if (values.length === 1) return { value: values[0], note: "in period" };
+  // Instagram's "Follower Count" and Facebook's "Page followers" are new follows per day, so they add up.
+  const newFollows = s.label === "Follower Count" || s.label === "Page followers";
+  if (!newFollows && /follower|subscriber|fans/i.test(s.label)) return { value: values[values.length - 1], note: "latest" };
   return { value: values.reduce((a, b) => a + b, 0), note: "in period" };
 }
 

@@ -138,11 +138,11 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 .chip.kind-event { color: var(--accent); }
 .tl-item .todo-title { margin-top: 6px; }
 
-.stat-grid { display: grid; grid-template-columns: 1fr; gap: 0; }
-@media (min-width: 520px) { .stat-grid { grid-template-columns: 1fr 1fr; gap: 0 10px; } }
-.stat dl { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0 0; }
-.stat dt { font-size: 12px; color: var(--muted); }
-.stat dd { margin: 2px 0 0; font-size: 18px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; margin-bottom: 8px; }
+.stat-label { font-size: 13px; color: var(--muted); }
+.stat-value { font-size: 26px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.stat-foot { font-size: 12px; color: var(--muted); }
+.stat-split { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 8px; font-size: 12px; color: var(--muted); }
 .section-head { display: flex; align-items: center; justify-content: space-between; margin: 18px 0 6px; }
 .sort select { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 6px 8px; min-height: 36px; font-size: 14px; }
 .short { display: flex; gap: 12px; align-items: flex-start; }

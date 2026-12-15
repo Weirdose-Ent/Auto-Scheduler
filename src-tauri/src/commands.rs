@@ -269,7 +269,8 @@ pub async fn collect_snapshots(state: &AppState) -> (Vec<snapshot::Snapshot>, Ve
         if !fresh {
             offline.push(group.name.clone());
         }
-        let analytics = snapshot::analytics_from(crate::metrics::post_table(&state.store, &group.id, 30).ok(), &accounts);
+        let overview = crate::metrics::overview_for(&state.store, &group.id, &accounts, 30).unwrap_or_default();
+        let analytics = snapshot::analytics_from(crate::metrics::post_table(&state.store, &group.id, 30).ok(), overview, &accounts);
         let parts = snapshot::Parts {
             todos: {
                 // The phone site shows names, so swap each person's id for their name.

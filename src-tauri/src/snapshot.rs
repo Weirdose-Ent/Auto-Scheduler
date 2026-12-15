@@ -56,8 +56,8 @@ pub struct SnapPost {
 #[serde(rename_all = "camelCase")]
 pub struct Analytics {
     pub refreshed_at: Option<String>,
-    /// Per-account totals: not filled yet (the site shows the shorts list).
-    pub accounts: Vec<serde_json::Value>,
+    /// The desktop Overview totals for the last 30 days (followers, views, likes...).
+    pub overview: Vec<crate::metrics::OverviewItem>,
     pub shorts: Vec<ShortStats>,
 }
 
@@ -83,12 +83,17 @@ fn pick(metrics: &std::collections::BTreeMap<String, f64>, words: &[&str]) -> Op
 }
 
 /// The group's saved post analytics, limited to the group's own accounts.
-pub fn analytics_from(table: Option<PostTable>, accounts: &[Integration]) -> Analytics {
-    let Some(t) = table else { return Analytics::default() };
+/// Test posts ("... please ignore") stay off the phone.
+fn is_test_post(caption: &str) -> bool {
+    caption.to_lowercase().contains("please ignore")
+}
+
+pub fn analytics_from(table: Option<PostTable>, overview: Vec<crate::metrics::OverviewItem>, accounts: &[Integration]) -> Analytics {
+    let Some(t) = table else { return Analytics { overview, ..Default::default() } };
     let shorts = t
         .rows
         .into_iter()
-        .filter(|r| accounts.iter().any(|a| a.id == r.account_id))
+        .filter(|r| accounts.iter().any(|a| a.id == r.account_id) && !is_test_post(&r.caption))
         .map(|r| ShortStats {
             views: pick(&r.metrics, &["view", "impression", "play"]),
             likes: pick(&r.metrics, &["like"]),
@@ -100,7 +105,7 @@ pub fn analytics_from(table: Option<PostTable>, accounts: &[Integration]) -> Ana
             url: r.url,
         })
         .collect();
-    Analytics { refreshed_at: t.refreshed_at, accounts: vec![], shorts }
+    Analytics { refreshed_at: t.refreshed_at, overview, shorts }
 }
 
 /// Builds the snapshot. Only accounts in `accounts` (the Group's own) are
@@ -224,8 +229,10 @@ mod tests {
             published: "2026-12-01T10:00:00Z".into(), caption: "Hook test\nmore".into(), url: None,
             metrics: [("Impressions".to_string(), 120.0), ("Likes".to_string(), 9.0)].into_iter().collect(),
         };
-        let table = PostTable { refreshed_at: None, labels: vec![], rows: vec![row("1", "a"), row("2", "other")] };
-        let a = analytics_from(Some(table), &[integ("a")]);
+        let mut test_post = row("3", "a");
+        test_post.caption = "Auto Scheduler API test - please ignore".into();
+        let table = PostTable { refreshed_at: None, labels: vec![], rows: vec![row("1", "a"), row("2", "other"), test_post] };
+        let a = analytics_from(Some(table), vec![], &[integ("a")]);
         assert_eq!(a.shorts.len(), 1);
         assert_eq!(a.shorts[0].views, Some(120.0));
         assert_eq!(a.shorts[0].likes, Some(9.0));

@@ -8,6 +8,7 @@ export default function AnalyticsView({ snap }: { snap: Snapshot }) {
   const [sort, setSort] = useState<Sort>("hook-desc");
   const accounts = useMemo(() => new Map(snap.accounts.map((a) => [a.id, a])), [snap]);
   const a = snap.analytics;
+  const overview = a.overview ?? [];
 
   const shorts = [...a.shorts].sort((x, y) => {
     if (sort === "views") return (y.views ?? -1) - (x.views ?? -1);
@@ -18,7 +19,7 @@ export default function AnalyticsView({ snap }: { snap: Snapshot }) {
     return sort === "hook-desc" ? ys - xs : xs - ys;
   });
 
-  if (a.accounts.length === 0 && a.shorts.length === 0)
+  if (overview.length === 0 && a.shorts.length === 0)
     return (
       <section>
         <h1>Analytics</h1>
@@ -31,26 +32,26 @@ export default function AnalyticsView({ snap }: { snap: Snapshot }) {
       <h1>Analytics</h1>
       {a.refreshedAt && <p className="muted">Numbers from {ago(a.refreshedAt)}, not live.</p>}
 
-      <div className="stat-grid">
-        {a.accounts.map((s) => {
-          const acct = accounts.get(s.accountId);
-          const pk = platformKey(acct?.platform);
-          return (
-            <div key={s.accountId} className="card stat">
-              <div className="post-top">
-                <span className={`chip ${pk}`}>{platformName(pk)}</span>
+      {overview.length > 0 && (
+        <div className="stat-grid">
+          {overview.map((it) => (
+            <div key={it.category} className="card stat">
+              <div className="stat-label">{it.category}</div>
+              <div className="stat-value">{num(it.total)}</div>
+              <div className="stat-foot">{it.category === "Followers" ? "all accounts, latest" : "all platforms, 30 days"}</div>
+              <div className="stat-split">
+                {Object.entries(it.byPlatform)
+                  .sort((x, y) => y[1] - x[1])
+                  .map(([p, v]) => (
+                    <span key={p}>
+                      {platformName(platformKey(p))} {num(v)}
+                    </span>
+                  ))}
               </div>
-              <div className="acct">{acct?.name ?? "Unknown account"}</div>
-              <dl>
-                <div><dt>Followers</dt><dd>{num(s.followers)}</dd></div>
-                <div><dt>Views (7 days)</dt><dd>{num(s.views7d)}</dd></div>
-                <div><dt>Engagement</dt><dd>{s.engagementRate == null ? "–" : `${s.engagementRate.toFixed(1)}%`}</dd></div>
-                <div><dt>Avg hook score</dt><dd>{hookText(pk, s.hookScoreAvg)}</dd></div>
-              </dl>
             </div>
-          );
-        })}
-      </div>
+          ))}
+        </div>
+      )}
 
       <div className="section-head">
         <h2>Shorts</h2>
@@ -86,11 +87,6 @@ export default function AnalyticsView({ snap }: { snap: Snapshot }) {
       })}
     </section>
   );
-}
-
-function hookText(platform: string, score?: number | null) {
-  if (platform === "facebook") return "n/a";
-  return score == null ? "Not yet" : String(Math.round(score));
 }
 
 function HookBadge({ platform, score }: { platform: string; score?: number | null }) {
