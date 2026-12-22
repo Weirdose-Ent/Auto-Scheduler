@@ -306,7 +306,7 @@ function CaptionStyleGallery({
   );
 }
 
-/** P3/P4: landscape clips → captioned 9:16 shorts in DaVinci Resolve, then draft posts. */
+/** P3/P4: any clip → captioned 9:16 short (landscape clips are reframed) in DaVinci Resolve, then draft posts. */
 export default function Shorts({
   group,
   onCompose,
@@ -360,7 +360,7 @@ export default function Shorts({
   }, [editing]);
 
   async function pickClips() {
-    const picked = await open({ multiple: true, filters: [{ name: "Video", extensions: ["mp4", "mov", "m4v", "mkv", "mxf"] }] });
+    const picked = await open({ multiple: true, filters: [{ name: "Video", extensions: ["mp4", "mov", "m4v", "mkv", "mxf", "avi", "mts", "braw"] }] });
     if (!picked) return;
     const list = Array.isArray(picked) ? picked : [picked];
     setClips((c) => [...new Set([...c, ...list])]);
@@ -443,7 +443,7 @@ export default function Shorts({
       <header className="view-head">
         <div>
           <h1>Make shorts</h1>
-          <p className="muted">{group.name} · landscape clips become 9:16 shorts with captions, made in DaVinci Resolve</p>
+          <p className="muted">{group.name} · captions for any clip, and landscape clips become portrait, made in DaVinci Resolve</p>
         </div>
         <div className="row">
           <button onClick={onOpenSettings} data-sound="select">
@@ -494,7 +494,7 @@ export default function Shorts({
             </select>
           </label>
           <label className="inline">
-            Framing
+            Landscape framing
             <select value={layout} onChange={(e) => setLayout(e.target.value as typeof layout)} disabled={running} style={{ width: "auto" }}>
               <option value="auto">Automatic</option>
               <option value="follow">Follow the speaker</option>
@@ -510,6 +510,7 @@ export default function Shorts({
             </select>
           </label>
         </div>
+        <p className="muted">Portrait and square clips keep the whole picture and just get captions.</p>
         <div className="options">
           <button className="primary" onClick={run} disabled={!ready || running || clips.length === 0}>
             {running ? "Working in Resolve…" : `Make ${clips.length || ""} short${clips.length === 1 ? "" : "s"}`}

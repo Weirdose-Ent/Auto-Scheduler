@@ -32,8 +32,8 @@ Teammates: see **[docs/INSTALL.md](docs/INSTALL.md)** to install and set up.
   events and dates by month. Synced for the whole team through Radicale
   (`cal.weirdose.com`, see `docs/radicale-setup.md`), plus a private calendar
   subscribe link per group for Google, Apple or Outlook Calendar.
-- **Make shorts.** Landscape clips to 1080×1920 with DaVinci Resolve Studio (Smart
-  Reframe, speech-to-text), 14 caption looks named after their fonts plus a style
+- **Make shorts.** Any clip to a captioned 1080×1920 short with DaVinci Resolve Studio
+  (landscape clips are reframed with Smart Reframe; speech-to-text), 14 caption looks named after their fonts plus a style
   editor, finished shorts as drafts. See `resolve/README.md`.
 - **What's working.** Claude's daily list of trends, platform tips, hooks and how-to
   guides, read from the team calendar server; Saved and Closed today per person;
