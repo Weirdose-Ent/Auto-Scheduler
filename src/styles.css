@@ -785,3 +785,6 @@ button.on-toggle { background: var(--accent-soft); color: var(--accent-ink); bor
 .censor-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .censor-toggle .check { margin: 0; }
 .censor-words textarea { width: 100%; font-family: ui-monospace, "Chivo Mono", monospace; font-size: 12px; margin: 8px 0; resize: vertical; }
+
+.cover-pick { margin-top: 8px; align-items: center; }
+.post-foot { flex-wrap: wrap; }

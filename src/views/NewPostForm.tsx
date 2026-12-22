@@ -5,12 +5,10 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { play } from "../lib/sounds";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { api, Account, Group, Media, PlatformOptions, platformName, PostDraft } from "../api";
-import { LINKS } from "../lib/platformLinks";
-
-function toLocalInput(d: Date) {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
+import { LINKS, TIKTOK_DIRECT_POST } from "../lib/platformLinks";
+import { toLocalInput } from "../lib/dates";
+import { clearForm, savedForm, saveForm } from "../lib/newPost";
+import MediaPreview, { isVideoPath } from "./MediaPreview";
 
 export default function NewPostForm({
   group,
@@ -28,24 +26,38 @@ export default function NewPostForm({
   draft?: PostDraft;
 }) {
   const [accounts, setAccounts] = useState<Account[]>([]);
-  const [selected, setSelected] = useState<string[]>([]);
-  const [content, setContent] = useState(draft?.caption ?? "");
-  const [title, setTitle] = useState("");
+  // Carry on with a half-written post, unless this one was opened for something new.
+  const [saved] = useState(() => (draft || initialFile ? null : savedForm(group.id)));
+  const [selected, setSelected] = useState<string[]>(saved?.selected ?? []);
+  const [content, setContent] = useState(saved?.content ?? draft?.caption ?? "");
+  const [perPlatform, setPerPlatform] = useState(saved?.perPlatform ?? false);
+  const [captions, setCaptions] = useState<Record<string, string>>(saved?.captions ?? {});
+  const [title, setTitle] = useState(saved?.title ?? "");
+  const source = saved?.source ?? draft?.source;
   const [when, setWhen] = useState(() => {
     const soon = new Date(Date.now() + 60 * 60 * 1000);
+    if (saved && new Date(saved.when) > new Date()) return saved.when;
     // The item's day at the picked time (midday if none), unless that has already passed.
     const noon = draft?.date ? new Date(`${draft.date}T${draft.time ?? "12:00"}:00`) : null;
     return toLocalInput(noon && noon > soon ? noon : soon);
   });
-  const [mode, setMode] = useState<"schedule" | "draft">("schedule");
+  const [mode, setMode] = useState<"schedule" | "draft">(saved?.mode ?? "schedule");
   const team = useTeam(group.id);
   const [filter] = useProjectFilter(group.id);
-  const [project, setProject] = useState<string | null>(draft ? draft.project ?? null : defaultProject(filter));
-  const [media, setMedia] = useState<Media[]>([]);
-  const [opts, setOpts] = useState<PlatformOptions>({ youtubePrivacy: "public", instagramPostType: "post" });
-  const [tagsText, setTagsText] = useState("");
-  const [collabText, setCollabText] = useState("");
+  const [project, setProject] = useState<string | null>(saved ? saved.project : draft ? draft.project ?? null : defaultProject(filter));
+  const [media, setMedia] = useState<Media[]>(saved?.media ?? []);
+  const [opts, setOpts] = useState<PlatformOptions>(saved?.opts ?? { youtubePrivacy: "public", instagramPostType: "post" });
+  const [tagsText, setTagsText] = useState(saved?.tagsText ?? "");
+  const [collabText, setCollabText] = useState(saved?.collabText ?? "");
   const set = (patch: Partial<PlatformOptions>) => setOpts((o) => ({ ...o, ...patch }));
+  // Kept as it's typed, so switching screens or an update never loses it.
+  useEffect(() => {
+    saveForm(group.id, { selected, content, captions, perPlatform, title, when, mode, project, media, opts, tagsText, collabText, source });
+  }, [group.id, selected, content, captions, perPlatform, title, when, mode, project, media, opts, tagsText, collabText, source]);
+  const discard = () => {
+    clearForm(group.id);
+    onClose();
+  };
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -65,7 +77,7 @@ export default function NewPostForm({
   const hasTikTok = picked.some((a) => a.identifier === "tiktok");
   const youtubeNames = picked.filter((a) => a.identifier === "youtube").map((a) => a.name);
   const tiktokNames = picked.filter((a) => a.identifier === "tiktok").map((a) => a.name);
-  const tiktokDirect = hasTikTok && !!opts.tiktokDirectPost;
+  const tiktokDirect = TIKTOK_DIRECT_POST && hasTikTok && !!opts.tiktokDirectPost;
   // TikTok's Content Sharing Guidelines: who can view has no default, and a
   // commercial disclosure must say what it promotes.
   const tiktokProblem = !tiktokDirect
@@ -89,7 +101,9 @@ export default function NewPostForm({
     </button>
   );
   const hasInstagram = picked.some((a) => a.identifier.startsWith("instagram"));
-  const isVideo = /\.(mp4|mov|m4v)$/i.test(media[0]?.path ?? "");
+  const isVideo = isVideoPath(media[0]?.path);
+  const pickedPlatforms = [...new Set(picked.map((a) => a.identifier))];
+  const splitCaptions = perPlatform && pickedPlatforms.length > 1;
   const splitList = (t: string) => t.split(",").map((x) => x.trim()).filter(Boolean);
 
   async function pickThumbnail() {
@@ -115,7 +129,12 @@ export default function NewPostForm({
     setBusy("Uploading…");
     setError(null);
     try {
-      setMedia([await api.uploadMedia(group.id, path)]);
+      const m = await api.uploadMedia(group.id, path);
+      // Someone may have gone to another screen meanwhile: keep the video for when they're back.
+      const kept = savedForm(group.id);
+      if (kept) saveForm(group.id, { ...kept, media: [m], opts: { ...kept.opts, coverSeconds: null } });
+      setMedia([m]);
+      set({ coverSeconds: null });
       play("drop");
     } catch (e) {
       setError(String(e));
@@ -140,6 +159,7 @@ export default function NewPostForm({
       const created = await api.createPost(group.id, {
         integrationIds: selected,
         content,
+        captions: splitCaptions ? Object.fromEntries(pickedPlatforms.map((p) => [p, captions[p] ?? content])) : undefined,
         mode,
         date: new Date(when).toISOString(),
         media,
@@ -159,10 +179,11 @@ export default function NewPostForm({
           .then((t) => setTeam(group.id, t))
           .catch(() => {});
       }
-      if (draft?.source && created?.[0]) {
-        await api.linkPost(group.id, draft.source.kind, draft.source.id, created[0].postId, new Date(when).toISOString()).catch(() => {});
+      if (source && created?.[0]) {
+        await api.linkPost(group.id, source.kind, source.id, created[0].postId, new Date(when).toISOString()).catch(() => {});
       }
       play("confirm");
+      clearForm(group.id);
       onCreated();
     } catch (e) {
       play("error");
@@ -176,12 +197,12 @@ export default function NewPostForm({
     <div className="panel">
       <div className="panel-head">
         <h2>New post</h2>
-        {draft?.source && (
+        {source && (
           <span className="from-item">
-            From {draft.source.kind === "todo" ? "To-Do" : "Timeline"}: <strong>{draft.source.title}</strong>
+            From {source.kind === "todo" ? "To-Do" : "Timeline"}: <strong>{source.title}</strong>
           </span>
         )}
-        <button className="link" onClick={onClose}>
+        <button className="link" onClick={discard}>
           Close
         </button>
       </div>
@@ -207,33 +228,30 @@ export default function NewPostForm({
           </button>
           {media[0] && <span className="muted ellipsis">{media[0].path.split("/").pop()}</span>}
         </div>
-        {/* A preview of exactly what is sent (TikTok's Content Sharing Guidelines ask for one). */}
-        {media[0] &&
-          (isVideo ? (
-            <video className="post-preview" src={media[0].path} controls muted preload="metadata" />
-          ) : (
-            <img className="post-preview" src={media[0].path} alt="Preview of the image to post" />
-          ))}
+        {media[0] && (
+          <MediaPreview media={media[0]} cover={opts.coverSeconds} onCover={isVideo && (hasInstagram || hasTikTok) ? (s) => set({ coverSeconds: s }) : undefined} />
+        )}
       </div>
 
-      {isVideo && (hasInstagram || hasTikTok) && (
-        <label className="field narrow">
-          <span>Cover frame (seconds into the video, Instagram and TikTok)</span>
-          <input
-            type="number"
-            min={0}
-            step={0.1}
-            value={opts.coverSeconds ?? ""}
-            onChange={(e) => set({ coverSeconds: e.target.value === "" ? null : Number(e.target.value) })}
-            placeholder="First frame"
-          />
+      {!splitCaptions && (
+        <label className="field">
+          <span>Caption</span>
+          <textarea rows={5} value={content} onChange={(e) => setContent(e.target.value)} />
         </label>
       )}
-
-      <label className="field">
-        <span>Caption</span>
-        <textarea rows={5} value={content} onChange={(e) => setContent(e.target.value)} />
-      </label>
+      {pickedPlatforms.length > 1 && (
+        <label className="check">
+          <input type="checkbox" checked={perPlatform} onChange={(e) => setPerPlatform(e.target.checked)} />
+          Different caption for each platform
+        </label>
+      )}
+      {splitCaptions &&
+        pickedPlatforms.map((p) => (
+          <label key={p} className="field">
+            <span>{platformName(p)} caption</span>
+            <textarea rows={3} value={captions[p] ?? content} onChange={(e) => setCaptions((c) => ({ ...c, [p]: e.target.value }))} />
+          </label>
+        ))}
 
       <div className="row">
         <label className="field">
@@ -298,7 +316,7 @@ export default function NewPostForm({
           <p className="note">
             Posting as <strong>{tiktokNames.join(", ")}</strong>
           </p>
-          <div className="segmented" role="radiogroup" aria-label="How it goes to TikTok">
+          {TIKTOK_DIRECT_POST && <div className="segmented" role="radiogroup" aria-label="How it goes to TikTok">
             {(
               [
                 [false, "Send to TikTok inbox as a draft"],
@@ -316,16 +334,16 @@ export default function NewPostForm({
                 {label}
               </button>
             ))}
-          </div>
+          </div>}
 
-          {!opts.tiktokDirectPost && (
+          {!tiktokDirect && (
             <p className="note">
               The video lands in the account's TikTok inbox. The owner opens the TikTok notification to add the caption, choose who can view it
               and post it, within 24 hours. TikTok allows at most 5 waiting drafts per account each day.
             </p>
           )}
 
-          {opts.tiktokDirectPost && (
+          {tiktokDirect && (
             <>
               <label className="field">
                 <span>Who can view this video</span>
@@ -476,7 +494,7 @@ export default function NewPostForm({
       {tiktokProblem && <p className="note">{tiktokProblem}</p>}
 
       <div className="row end">
-        <button onClick={onClose}>Cancel</button>
+        <button onClick={discard}>Cancel</button>
         <button className="primary" onClick={submit} disabled={!!busy || selected.length === 0 || !!tiktokProblem}>
           {busy ?? (mode === "draft" ? "Save draft" : "Schedule")}
         </button>

@@ -98,6 +98,68 @@ const NOT_YOURS = {
   message: "This group isn't shared with the email you signed in with. Ask the group's owner to add your email in Daily Dose → Settings → Team.",
 };
 
+// ---- Notifications --------------------------------------------------------
+// This only remembers which phones want them. The desktop app works out the news
+// and sends it (src-tauri/src/push.rs). The signing key (push/vapid.json), the
+// list of phones and what each was sent are never served from here.
+
+const PUSH_HOSTS = ["fcm.googleapis.com", "push.apple.com", "push.services.mozilla.com", "notify.windows.com"];
+
+/** A push address from a real browser push service, or null. */
+function pushEndpoint(value) {
+  if (typeof value !== "string" || value.length > 1000) return null;
+  try {
+    const u = new URL(value);
+    const known = PUSH_HOSTS.some((h) => u.hostname === h || u.hostname.endsWith(`.${h}`));
+    return u.protocol === "https:" && !u.port && known ? u.href : null;
+  } catch {
+    return null;
+  }
+}
+
+async function subKey(endpoint) {
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(endpoint));
+  return `push/sub/${[...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
+}
+
+async function push(request, env, url, email) {
+  if (!env.SNAPSHOTS) return json({ error: "not-set-up" }, 404);
+  if (url.pathname === "/push/key.json" && request.method === "GET") {
+    const body = await env.SNAPSHOTS.get("push/key.json");
+    return body === null ? json({ error: "not-set-up" }, 404) : json(body);
+  }
+  if (!["/push/subscribe", "/push/unsubscribe"].includes(url.pathname)) return new Response("Not found", { status: 404 });
+  if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
+  // Only this site's own pages may ask: another site can't send JSON here, or fake Origin.
+  if (request.headers.get("Origin") !== url.origin || !(request.headers.get("Content-Type") || "").startsWith("application/json")) {
+    return json({ error: "bad-request" }, 400);
+  }
+  const text = await request.text();
+  let body = null;
+  try {
+    body = text.length <= 4000 ? JSON.parse(text) : null;
+  } catch {
+    // answered below
+  }
+  const endpoint = pushEndpoint(body?.endpoint);
+  if (!endpoint) return json({ error: "bad-request" }, 400);
+  const key = await subKey(endpoint);
+
+  if (url.pathname === "/push/unsubscribe") {
+    const saved = await kvJson(env, key);
+    if (saved?.email === email) {
+      await env.SNAPSHOTS.delete(key);
+      await env.SNAPSHOTS.delete(key.replace("push/sub/", "push/state/"));
+    }
+    return json({ ok: true });
+  }
+  const { p256dh, auth } = body.keys || {};
+  const ok = (v, max) => typeof v === "string" && v.length <= max && /^[A-Za-z0-9_-]+=*$/.test(v);
+  if (!ok(p256dh, 120) || !ok(auth, 40)) return json({ error: "bad-request" }, 400);
+  await env.SNAPSHOTS.put(key, JSON.stringify({ email, endpoint, keys: { p256dh, auth }, todos: body.todos !== false, posts: body.posts !== false, at: new Date().toISOString() }));
+  return json({ ok: true });
+}
+
 export default {
   // For the tests (mobile/worker.test.mjs); Cloudflare only calls fetch.
   _test: { signedInEmail, mayView },
@@ -115,6 +177,12 @@ export default {
 
     // The list of who-sees-what is for this worker only.
     if (url.pathname === "/access.json") return new Response("Not found", { status: 404 });
+
+    if (url.pathname.startsWith("/push/")) {
+      const email = await signedInEmail(request);
+      if (!email) return json({ error: "signed-out", message: "Your sign-in has expired. Reload to sign in again." }, 401);
+      return push(request, env, url, email);
+    }
 
     const snap = url.pathname.match(/^\/g\/([^/]+)\/snapshot\.json$/);
     const isData = url.pathname === "/groups.json" || url.pathname === "/research.json" || snap || url.pathname.startsWith("/g/");
