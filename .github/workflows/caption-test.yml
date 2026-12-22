@@ -1,0 +1,28 @@
+name: Deploy caption test page
+
+# Puts mobile/caption-test/ on a Cloudflare Pages *preview* address
+# (caption-test.auto-scheduler-view.pages.dev), behind the same sign-in as the
+# phone site. It never deploys to view.weirdose.com. Throwaway: remove it with
+# the test page.
+on:
+  push:
+    branches: ["claude/project-thread-1xs0dd"]
+    paths: ["mobile/caption-test/**", ".github/workflows/caption-test.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run: { working-directory: mobile/caption-test }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci && npm test && npm run build
+      - env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.PHONE_SITE_DEPLOY }}
+          CLOUDFLARE_ACCOUNT_ID: 06298d052ebed8ae87e85531d9e688a5
+        run: npx --yes wrangler@4 pages deploy dist --project-name auto-scheduler-view --branch caption-test
