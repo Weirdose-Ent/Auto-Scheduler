@@ -41,7 +41,7 @@ Keys and passwords go in the Mac Keychain / Windows Credential Manager, never in
 
 ## 3. Making shorts (optional)
 
-Only needed on computers that turn landscape clips into 9:16 shorts.
+Only needed on computers that caption clips and turn landscape ones into 9:16 shorts.
 
 - **DaVinci Resolve Studio** (the paid version; Smart Reframe and scripting need it).
   In Resolve: *Preferences → System → General → External scripting using: Local*.
