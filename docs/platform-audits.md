@@ -35,8 +35,8 @@ Postiz asks for sensitive scopes (`youtube`, `youtube.force-ssl`,
 
 | Rule (section) | Status |
 | --- | --- |
-| Privacy policy says we use YouTube API Services, links Google's privacy policy and the revoke page, explains data use (III.A) | Drafted in `docs/legal/privacy-policy.md` (PR 33). Must be published. |
-| Link the YouTube Terms and say using the app means agreeing (III.A) | Settings → Connected platforms, and the line above the Schedule button. Terms draft in PR 33. |
+| Privacy policy says we use YouTube API Services, links Google's privacy policy and the revoke page, explains data use (III.A) | Written: section 9 of the website's Privacy Policy (`docs/legal/privacy-policy.md`). Must be public. |
+| Link the YouTube Terms and say using the app means agreeing (III.A) | Settings → Connected platforms, and the line above the Schedule button. Section 6.2 of the website's Terms. |
 | Easy way to revoke access, explained (III.E.4) | Settings → Connected platforms links Google's permissions page. |
 | Delete stored data on request within 7 days; say it doesn't delete anything on YouTube (III.E.4.g) | "Delete saved YouTube data" button (deletes at once). |
 | Delete within 30 days after access is revoked through Google | Account removed from Postiz: deleted at next refresh. Account left "needs reconnecting" for 25 days: deleted. |
@@ -109,8 +109,8 @@ creator info.
 
 ## Only Leon can do these
 
-- Publish the Privacy Policy and Terms (PR 33 drafts) on the website, linked from
-  the home page without a menu, and fill in the placeholders.
+- Make the finished Privacy Policy and Terms public on the website (maintenance page
+  off), both linked from the home page without a menu.
 - Google Cloud: one project for Daily Dose; OAuth consent screen External, set to
   **In production**; add the privacy policy and homepage links; put the client ID
   and secret into Postiz's `.env`; connect each YouTube channel in Postiz.

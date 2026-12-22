@@ -30,23 +30,28 @@ solicitor to look over the drafts before the first client group.
 
 | File | Goes where |
 | --- | --- |
-| `privacy-policy.md` | weirdose.co.uk/privacy-policy/ |
-| `terms.md` | weirdose.co.uk/terms/ |
+| `privacy-policy.md` | weirdose.co.uk/privacy-policy/, **section 9 only** |
+| `terms.md` | weirdose.co.uk/terms/, **section 6 only** |
 | `client-data-agreement.md` | A schedule in each client agreement |
 
 ## Leon's to-do list
 
-1. Fill in the [square brackets] (company name and number, address, privacy email)
-   and publish the Privacy Policy and Terms. TikTok and Google also need them on the
-   website, linked from the home page without opening a menu.
-2. Then bump `POLICY_VERSION` in `src-tauri/src/policy.rs` so everyone re-reads them.
+1. The Privacy Policy and Terms are finished (22 Dec 2026). Get both sections onto the
+   website, with Privacy **and** Terms linked on the home page without opening a menu
+   (TikTok checks this), then take the maintenance page off.
+2. `POLICY_VERSION` in `src-tauri/src/policy.rs` is bumped to match, so everyone
+   re-reads them after the next release. Release only once the pages are live.
 3. Keep a short **record of processing** (what data, why, where, how long): the
-   table in the Privacy Policy is a good start; save it with your business records.
+   lists in section 9 of the Privacy Policy are a good start; save it with your business records.
 4. Before the first client group: sign processing terms with the client, give the
    group its own Postiz workspace, add its section to the Radicale rights file and
    its people's phone site emails (see `../SECURITY.md`).
-5. When someone leaves, follow the leaver steps in `../SECURITY.md`.
-6. Breaches: report to the ICO within 72 hours if they're likely to affect people.
+5. Keep what the policy promises. When an account is disconnected: remove Daily Dose's
+   access on the platform too, delete its keys from Postiz within 7 days, and delete its
+   uploaded media from R2 and its saved statistics within 30 days (7 if they ask).
+   Daily Dose doesn't delete the media or Postiz's keys itself, so this is done by hand.
+6. When someone leaves, follow the leaver steps in `../SECURITY.md`.
+7. Breaches: report to the ICO within 72 hours if they're likely to affect people.
 
 ## The app's consent screen
 

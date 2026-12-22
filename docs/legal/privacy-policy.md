@@ -1,142 +1,88 @@
-# Daily Dose Privacy Policy
+> **This is section 9 of weirdose.co.uk/privacy-policy/, not the whole page.** The page also
+> covers the website and the shop, so never paste this over all of it: replace only
+> section 9. The website is the master copy; keep this in step with it. When it
+> changes, bump `POLICY_VERSION` in `src-tauri/src/policy.rs`. Not legal advice.
+> Wording of 22 December 2026.
 
-> **Draft for weirdose.co.uk/privacy-policy/** (written 14 Dec 2026, for Leon to check
-> and paste in). Fill in the [square brackets]. After publishing, bump
-> `POLICY_VERSION` in `src-tauri/src/policy.rs` so everyone is asked to read it again.
-> This is a careful draft, not legal advice.
+## 9. Daily Dose, our video planning app
 
-**Last updated:** [date you publish it]
+**Daily Dose** (called Auto Scheduler while we were building it) is our app for planning, editing, publishing and measuring short videos on Instagram, Facebook, TikTok and YouTube. It is used by the Weirdose team and by people we invite to work with us, such as freelancers and creators. There is no public sign-up.
 
-Daily Dose is an app made by **[company name] Ltd** ("Weirdose", "we", "us"),
-a company registered in England and Wales, company number [number], registered
-office [address]. It helps our team, and the brands we work with, plan, schedule
-and review short videos on Instagram, Facebook, TikTok and YouTube.
+### Who is responsible for your information
 
-This policy explains what personal information Daily Dose handles, why, where it
-is kept, who can see it, and your rights. Contact us about anything in it at
-**[privacy email]**.
+- **Weirdose Entertainment Ltd is the controller** of the information Daily Dose holds for Weirdose's own accounts, including details about our team and about people who appear in our videos.
+- If we manage an account **for a creator or another brand**, they are the controller of their account's information. We only use it on their instructions, under a written agreement with them (the law calls this being a "processor").
+- Instagram and Facebook (Meta), TikTok and YouTube (Google) are separate controllers of the information on their own services. Their own privacy policies apply there: [Meta Privacy Policy](https://www.facebook.com/privacy/policy/), [TikTok Privacy Policy](https://www.tiktok.com/legal/privacy-policy) and the [Google Privacy Policy](https://policies.google.com/privacy).
 
-## Who this covers
+### What Daily Dose collects
 
-- **Our team and people we invite** to use the app (staff, freelancers).
-- **People at client brands** whose accounts we manage in the app.
-- **People who appear in or interact with the content** we publish, as far as the
-  platforms pass their information to us (for example, totals of views and likes).
+- **Connected account details.** When someone connects an account, the platform sends us the account or page ID, username, display name and profile picture, and access keys (tokens) that let us post and read statistics for that account. **We never see or store social media passwords**: you sign in on the platform's own page.
+- **Content and post details.** Videos, images, captions, hashtags, titles, privacy and disclosure settings, scheduled times, and the links and IDs the platform gives each post once it is published. This includes the image and voice of anyone who appears in the videos.
+- **Account and post statistics.** Figures such as views, likes, comments, shares, watch time and follower numbers. These are totals. We do not collect lists of followers, private messages or contacts.
+- **Face tracking and captions.** To turn landscape video into upright shorts, software on our own computers finds where faces are in each frame so the crop keeps the speaker in shot. It does not recognise or identify anyone. To make captions, speech in the videos is turned into text on our own computers. No video or audio is sent to an outside AI or transcription service, and the videos are never used to train AI models.
+- **Team details.** For people who use Daily Dose: your name, the email address you sign in to the phone site with, your calendar login, the colour and projects you are given, and the To-Dos, Timeline items and notes the team writes.
+- **Your agreement.** The name you type, the date and the version when you accept this policy and the Terms. This record stays on your own computer.
 
-## Who is responsible
+Daily Dose has no advertising and no tracking of its own. Please do not type sensitive personal information (such as health or beliefs) into To-Dos, notes or captions.
 
-- For our own brand and our team's details, **Weirdose is the controller**.
-- When we manage a **client's** accounts, the client is the controller of their
-  audience's data and we handle it **on their behalf** as their processor, under a
-  written agreement with them.
-- Instagram, Facebook, TikTok and YouTube are separate controllers of the data on
-  their own platforms. Their own privacy policies apply there.
+### Why we use it, and our legal basis
 
-## What we collect and why
+- To plan, edit, publish and measure content, and to organise our team's work (**legitimate interests**: running our business properly).
+- To manage an account for someone who has asked us to (**contract**, or legitimate interests where our agreement is with their company).
+- To keep records the law requires (**legal obligation**).
 
-| What | Why | Legal basis (UK GDPR) |
-| --- | --- | --- |
-| Your name, the email you sign in to the phone site with, your calendar login, the colour and projects you're given | To give you access, show who's doing what, and send you your own reminders | Legitimate interests in running our work (for staff and freelancers, also our contract with you) |
-| The name you type and the date when you accept this policy and the Terms | To keep a record that you were shown them | Legitimate interests (keeping records) |
-| The social media accounts connected to the app (account name, profile picture, the access the platform grants) | To post on the account's behalf and show its numbers | Contract with the account owner, or legitimate interests |
-| Posts: captions, videos, images, scheduled times, links | To schedule and publish them | As above |
-| Analytics the platforms provide: views, likes, comments counts, watch time, skip rate and similar totals | To show how posts perform and suggest good times to post | Legitimate interests (understanding what works) |
-| To-Dos, Timeline items and notes the team types | To plan the work together | Legitimate interests |
+We only use information from the platforms to run Daily Dose for the account it came from. That includes using statistics from past posts to suggest better times and edits for new ones. Accounts are kept in separate groups, one for each owner. Only people in a group can see it, and statistics from different groups are never combined or compared. We do not sell this information, use it for advertising, build profiles of anyone in an audience, or share it with anyone except as listed below.
 
-We **don't** collect: your contacts, location, payment details, or anything from
-your device beyond what's listed. The app has **no advertising and no tracking or
-analytics of its own**, and we **don't sell** personal information.
+### YouTube and Google
 
-Please don't type sensitive personal information (health, beliefs and the like)
-into To-Dos, Timeline notes or captions.
+Daily Dose uses the **YouTube API Services**. We use them to see the connected channel's name and picture, upload and schedule videos to it, and read its statistics. By connecting a YouTube channel to Daily Dose, you agree to the [YouTube Terms of Service](https://www.youtube.com/t/terms), and Google's use of your information is covered by the [Google Privacy Policy](https://policies.google.com/privacy). You can remove Daily Dose's access at any time on the [Google security settings page](https://security.google.com/settings/security/permissions).
 
-## Where it's kept
+Daily Dose's use and transfer of information received from Google APIs follows the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.
 
-- **On your computer**, in the app's own folder. Passwords and keys go in your
-  computer's secure keychain, never in ordinary files.
-- **On our own server** in the UK (Postiz for scheduling, and a calendar server
-  for the shared To-Do list and Timeline), reached through Cloudflare.
-- **Cloudflare** (the phone site, its sign-in, the read-only copy it shows, and
-  uploaded media). Cloudflare may process data outside the UK; it does so under its
-  Data Processing Addendum, which includes the UK's approved safeguards for
-  international transfers.
-- **The social media platforms**, when you publish there.
+### TikTok
 
-## Who can see it
+We use TikTok's tools to see the connected account's basic profile, statistics and list of videos, and to send videos to it. At the moment videos go to the account's TikTok inbox as drafts, and the account owner finishes and posts them in TikTok.
 
-- **Only the people in the same group.** Each brand is a separate group. Its posts,
-  accounts, analytics, To-Dos and Timeline are kept apart from every other group's,
-  on every computer, on our servers and on the phone site. One group's people can't
-  see another group's data.
-- Cloudflare and the platforms above, only to provide their service.
-- Authorities, if the law requires it.
+### Instagram and Facebook
 
-## How long we keep it
+We use Meta's tools to see the connected Pages and Instagram accounts, publish posts to them and read their statistics.
 
-- Your access details: while you're on the team, removed when you leave.
-- Policy acceptance records: for as long as you use the app, plus 6 years.
-- Posts, analytics and plans: while we work on the account. When work for a client
-  ends, we delete or return their data as our agreement with them says, and within
-  90 days at the latest.
-- Data from YouTube and TikTok: see "Connected platforms" below.
+### Where it is stored and who else is involved
 
-## Connected platforms
+- **Our own server in the UK.** The scheduling system (built on the open-source software Postiz), its database and our shared team calendar run on a computer controlled by Weirdose in the United Kingdom.
+- **Team members' computers.** The app on each person's computer keeps a copy of their group's schedule, statistics, To-Do list and Timeline so it can work offline. Passwords and access keys the app uses are kept in the computer's secure keychain.
+- **Cloudflare** provides the secure (HTTPS) connection to our server, stores uploaded media so the platforms can collect it, and runs the sign-in and read-only copy for our phone site. Cloudflare acts on our instructions and may process information outside the UK, protected by the safeguards described in section 4.
+- **GitHub** (Microsoft) hosts the app's updates. When the app checks for a new version, GitHub receives your IP address, as any website would. No Daily Dose content is sent.
+- **The platforms we post to** (Meta, TikTok, Google/YouTube) receive the content and settings for each post when it is sent to them.
 
-**YouTube.** Daily Dose uses **YouTube API Services**. By using Daily Dose with a
-YouTube account you agree to the [YouTube Terms of Service](https://www.youtube.com/t/terms).
-Google's [Privacy Policy](https://policies.google.com/privacy) also applies. We access
-the channel's name and picture, the videos we upload or schedule, and their
-statistics, only to publish videos and show performance in the app. We don't share
-YouTube data with anyone except the people in the same group. You can remove our
-access at any time at [Google's security settings](https://security.google.com/settings/security/permissions).
-When you ask us to delete YouTube data, or remove access in the app, we delete what
-we stored within 7 days; if you remove access through Google, we delete it within
-30 days. Deleting data from Daily Dose doesn't delete anything on YouTube.
+Uploaded videos and images are stored at long, random web addresses so the platforms can collect them. Anyone who has a file's exact address could open it.
 
-**Google user data (Limited Use).** Daily Dose's use of information received from
-Google APIs follows the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy),
-including the Limited Use requirements. We use it only to provide the features you
-see in the app. We don't sell it, use it for advertising, or use it to train AI models.
+### How long we keep it
 
-**TikTok.** We access the TikTok account's basic profile, the videos we post for it
-and their statistics, only to publish and show performance. We don't share TikTok
-data with anyone outside the account's group without the account owner's consent.
-You can disconnect TikTok in the app or in TikTok's settings at any time.
+- **Access keys (tokens):** deleted within 7 days of an account being disconnected.
+- **Uploaded videos and images:** kept while we need them to publish or reuse a post, and deleted within 30 days of the account being disconnected. The published post stays on the platform until it is removed there.
+- **Statistics and post records:** kept while the account is connected, then deleted within 30 days of it being disconnected or its access being removed. Statistics for individual YouTube videos are refreshed or deleted within 30 days.
+- **Team details:** kept while the person works with us, and deleted within 30 days of them leaving.
 
-**Instagram and Facebook.** We access the connected Pages and Instagram accounts,
-the posts we publish and their insights, through Meta's tools, only to publish and
-show performance. You can remove access in Meta's Business Integrations settings
-at any time, and ask us to delete what we hold (see below).
+If you ask us to delete an account's information, we do it within 7 days, whatever the times above say.
 
-## Keeping it safe
+### Disconnecting an account and deleting data
 
-Data travels encrypted (HTTPS). Passwords and keys are kept in each computer's
-secure keychain. Sign-in to the phone site goes through Cloudflare Access, and each
-group's data is only shown to that group's people. Updates to the app are signed.
-If something goes wrong with personal data, we'll act quickly and tell the ICO
-and anyone affected when the law requires it.
+Daily Dose's access to an account can be removed at any time, in either of these ways:
 
-## Your rights
+1.  Email [marketing@weirdose.co.uk](mailto:marketing@weirdose.co.uk?subject=Daily%20Dose%20data%20deletion) with the subject "Daily Dose data deletion" and say which account. We will disconnect it and delete the information described above within 7 days, and confirm by email when it is done.
+2.  Remove access on the platform itself: **Facebook** Settings and privacy \> Settings \> Business integrations; **Instagram** Settings \> Apps and websites; **TikTok** Settings and privacy \> Security \> Apps and services permissions (or Manage app permissions); **YouTube** the [Google security settings page](https://security.google.com/settings/security/permissions). Once access is removed, we delete the information we hold for that account within 30 days.
 
-You can ask us to: see the information we hold about you; correct it; delete it;
-limit or object to how we use it; or give it to you in a portable format. You can
-also object to any use based on our legitimate interests. Email **[privacy email]**.
-We'll reply within one month. If the data belongs to a client brand we work for,
-we'll pass your request to them and help them answer.
+Removing access stops future posts and statistics. It does not delete posts already published: delete those on the platform.
 
-## Complaints
+### People who appear in our videos
 
-If you're unhappy with how we've handled your information, tell us first at
-**[privacy email]**. We'll confirm we've received your complaint within 30 days,
-look into it without undue delay, keep you updated and tell you the outcome. You
-can also complain to the Information Commissioner's Office (ICO):
-[ico.org.uk/make-a-complaint](https://ico.org.uk/make-a-complaint/) or 0303 123 1113.
+If you appear in one of our videos and want to ask about it, email us at <marketing@weirdose.co.uk>. You have the rights set out in section 5. If the video belongs to a creator or brand we work for, we will pass your request to them and help them answer it.
 
-## Children
+### Security
 
-Daily Dose is for people working with us and isn't meant for anyone under 18.
+Information travels over encrypted (HTTPS) connections. Only people we invite can sign in, calendar and phone site access is given person by person, and we remove access when someone leaves. App updates are signed, so the app only installs updates made by us.
 
-## Changes
+### Age
 
-If we change this policy we'll update the date above, and the app will ask
-everyone to read it again before carrying on.
+Daily Dose is for people aged 18 or over.

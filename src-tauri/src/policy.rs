@@ -7,7 +7,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
-pub const POLICY_VERSION: &str = "2026-12-08";
+pub const POLICY_VERSION: &str = "2026-12-22";
 pub const PRIVACY_URL: &str = "https://weirdose.co.uk/privacy-policy/";
 pub const TERMS_URL: &str = "https://weirdose.co.uk/terms/";
 const FILE: &str = "policy-acceptance.json";
