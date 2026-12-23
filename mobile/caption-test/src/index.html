@@ -13,7 +13,8 @@ h1{font-size:26px;letter-spacing:-.01em;margin:0 0 4px}p{margin:0 0 14px}.muted{
 button,.pick{font:inherit;font-weight:600;min-height:50px;width:100%;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--text);display:grid;place-items:center;cursor:pointer;margin:0 0 12px}
 .main{background:var(--accent);border-color:var(--accent);color:var(--on)}button:disabled{opacity:.5}
 .pick input{position:absolute;opacity:0;width:1px;height:1px}.pick:focus-within,button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-label.row{display:flex;gap:12px;align-items:center;justify-content:space-between;min-height:48px}
+.row{display:flex;gap:12px;align-items:center;justify-content:space-between;min-height:48px}
+textarea{font:inherit;color:inherit;background:var(--surface);border:1px solid var(--line);border-radius:12px;width:100%;padding:12px;margin:6px 0 14px;resize:vertical}.pair{display:flex;gap:8px}.pair button{margin:0;min-height:44px;width:auto;padding:0 14px}
 select{font:inherit;color:inherit;background:var(--surface);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 10px;max-width:62%}
 input[type=checkbox]{width:24px;height:24px;accent-color:var(--accent)}
 #shot,video{display:block;width:min(100%,290px);aspect-ratio:9/16;margin:4px auto 14px;border-radius:12px;background:#000}
@@ -24,20 +25,27 @@ progress{width:100%;height:10px;accent-color:var(--accent)}.error{color:var(--er
 <body>
 <main>
   <h1>Caption test</h1>
-  <p class="muted">Pick a video with talking in it. The video stays on your phone; only its sound is sent to be turned into words.</p>
+  <p class="muted">Pick a video with talking or one of your songs in it. The video stays on your device. Only its sound is sent to be turned into words, and not even that when it matches a saved song.</p>
   <label class="pick main" id="pickLabel"><span id="pickText">Choose a video</span><input type="file" id="file" accept="video/*"></label>
+  <label class="pick" id="songLabel"><span id="songText">Add a song file</span><input type="file" id="song" accept=".json,application/json"></label>
+  <p class="small muted" id="songs"></p>
   <p id="error" class="error" role="alert" hidden></p>
   <div id="busy" hidden><p id="busyText" role="status"></p><progress id="bar" max="1"></progress></div>
   <section id="edit" hidden>
+    <p id="source" class="muted"></p>
     <canvas id="shot" width="1080" height="1920" role="img" aria-label="Preview of the captions on your video"></canvas>
+    <button id="turn">Turn the video</button>
     <label class="row"><span>Caption look</span><select id="look"></select></label>
     <label class="row" id="fitRow"><span>Wide video</span><select id="fit"><option value="wide">Show all of it</option><option value="crop">Fill the screen</option></select></label>
     <label class="row"><span>Hide swear words</span><input type="checkbox" id="censor" checked></label>
+    <div class="row"><span id="nudgeLabel">Caption timing</span><span class="pair"><button id="earlier">Earlier</button><button id="later">Later</button></span></div>
+    <label for="words">Words (fix any that are wrong)</label>
+    <textarea id="words" rows="7" autocapitalize="off" spellcheck="false"></textarea>
     <button class="main" id="make">Make the video</button>
   </section>
   <section id="done" hidden>
     <video id="result" controls playsinline></video>
-    <button class="main" id="save">Save to phone</button>
+    <button class="main" id="save">Save the video</button>
     <button id="again">Try another look</button>
     <p class="small muted" id="stats"></p>
   </section>

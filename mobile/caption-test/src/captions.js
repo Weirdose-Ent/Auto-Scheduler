@@ -323,7 +323,8 @@ export function censorWord(word, list) {
   return word;
 }
 
-/** Timed words -> phrases of timed words, the way the desktop pipeline groups them. */
+/** Timed words -> phrases of timed words, the way the desktop pipeline groups
+ *  them. Lyrics also carry a `line`, and a caption never runs into the next one. */
 export function buildPhrases(words, style, censor = null) {
   const n = Math.max(1, style.words_per_caption ?? 3), maxChars = style.max_chars ?? 0;
   const groups = [];
@@ -332,7 +333,7 @@ export function buildPhrases(words, style, censor = null) {
     if (cur.length) {
       const prev = cur.at(-1);
       const chars = [...cur, w].reduce((a, x) => a + x.text.length, 0) + cur.length;
-      if (cur.length >= n || w.start - prev.end > PAUSE || endsSentence(prev.text) || (maxChars && chars > maxChars)) {
+      if (cur.length >= n || w.start - prev.end > PAUSE || endsSentence(prev.text) || w.line !== prev.line || (maxChars && chars > maxChars)) {
         groups.push(cur);
         cur = [];
       }

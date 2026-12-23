@@ -2,7 +2,9 @@
 // The sign-in check is the same code as mobile/public/_worker.js.
 
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex" };
-const MODEL = "@cf/openai/whisper-large-v3-turbo";
+const WHISPER = "@cf/openai/whisper-large-v3-turbo";
+const NOVA = "@cf/deepgram/nova-3";
+const FEW = 0.8; // words a second; fewer than this in talking means some were missed
 const MAX_AUDIO = 12 * 1024 * 1024;
 
 // The Access team and the "Auto Scheduler phone site" application. Neither is a
@@ -76,6 +78,14 @@ function flatWords(result) {
     .filter((w) => w.text && Number.isFinite(w.start) && Number.isFinite(w.end));
 }
 
+/** The same list from nova-3's answer. */
+function novaWords(result) {
+  const list = result?.results?.channels?.[0]?.alternatives?.[0]?.words || [];
+  return list
+    .map((w) => ({ text: String(w.punctuated_word || w.word || "").trim(), start: Number(w.start), end: Number(w.end) }))
+    .filter((w) => w.text && Number.isFinite(w.start) && Number.isFinite(w.end));
+}
+
 async function transcribe(request, env) {
   if (request.method !== "POST") return json({ message: "Method not allowed" }, 405);
   // Only this page may ask: other sites can't send this type without a preflight, which isn't answered.
@@ -86,16 +96,34 @@ async function transcribe(request, env) {
   const bytes = new Uint8Array(await request.arrayBuffer());
   if (!bytes.length) return json({ message: "No sound arrived." }, 400);
   if (bytes.length > MAX_AUDIO) return json({ message: "That clip is too long for this test." }, 413);
+  const tried = {};
+  let words = [], problem = null;
   try {
-    const result = await env.AI.run(MODEL, { audio: toBase64(bytes), language: "en", condition_on_previous_text: false });
-    return json({ words: flatWords(result), text: result.text || "" });
+    // By default the model drops whole stretches it thinks aren't talking, which
+    // music and crowds set off. These settings make it write down what it heard.
+    words = flatWords(await env.AI.run(WHISPER, { audio: toBase64(bytes), language: "en", condition_on_previous_text: false, vad_filter: false, no_speech_threshold: 1 }));
+    tried.whisper = words.length;
   } catch (e) {
-    return json({ message: `Speech-to-text failed: ${String((e && e.message) || e).slice(0, 200)}` }, 502);
+    problem = e;
   }
+  const seconds = Number(request.headers.get("X-Seconds")) || 0;
+  if (problem || words.length < seconds * FEW) {
+    try {
+      const body = new Blob([bytes]).stream();
+      const other = novaWords(await env.AI.run(NOVA, { audio: { body, contentType: request.headers.get("Content-Type") }, language: "en", punctuate: true, filler_words: true }));
+      tried.nova = other.length;
+      if (other.length > words.length) words = other;
+      problem = null;
+    } catch (e) {
+      tried.nova = "failed";
+    }
+  }
+  if (problem) return json({ message: `Speech-to-text failed: ${String(problem?.message || problem).slice(0, 200)}` }, 502);
+  return json({ words, tried });
 }
 
 export default {
-  _test: { signedInEmail, flatWords, toBase64 },
+  _test: { signedInEmail, flatWords, novaWords, toBase64 },
   async fetch(request, env) {
     if (new URL(request.url).pathname === "/transcribe") return transcribe(request, env);
     return env.ASSETS.fetch(request);
