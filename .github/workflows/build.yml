@@ -38,12 +38,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Mac runner. GitHub's free Mac pools run dry: macos-15-intel found no machine
-          # 3 times in a row on 22 Dec, and an Apple-chip pool did the same on 14 Dec
-          # (PR 36). If jobs are cancelled as "not acquired by Runner", try another label.
-          # Any of them builds one universal app for Apple-chip and Intel Macs; the step
-          # after the build fails if either part is missing.
-          - platform: macos-26
+          # Intel Mac runner. The Apple-chip pools are the busiest: macos-15 (PR 36, 14 Dec)
+          # and macos-26 (PR 40, 23 Dec) found no machine at all. This pool also runs dry
+          # in the US working day, roughly 14:00 to 24:00 UTC. A job cancelled as "not
+          # acquired by Runner" never started, so re-run it between 00:00 and 14:00 UTC.
+          # It builds one universal app for Apple-chip and Intel Macs; the step after the
+          # build fails if either part is missing.
+          - platform: macos-15-intel
             args: --target universal-apple-darwin
           - platform: windows-latest
             args: ""
