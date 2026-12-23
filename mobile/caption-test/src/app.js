@@ -1,4 +1,4 @@
-import { ALL_FORMATS, BlobSource, BufferTarget, CanvasSink, Conversion, Input, Mp4OutputFormat, Output, WavOutputFormat } from "mediabunny";
+import { ALL_FORMATS, BlobSource, BufferTarget, CanvasSink, Conversion, Input, Mp4OutputFormat, Output, WavOutputFormat, canEncodeAudio } from "mediabunny";
 import { retime } from "./edit.js";
 import { addSong, allSongs, matchSong } from "./songs.js";
 import { H, W, buildPhrases, loadFonts, renderFrame, steps } from "./captions.js";
@@ -154,6 +154,8 @@ async function make() {
       input: openInput(clip.file), output, tracks: "primary", showWarnings: false,
       // Keep times from the start of the file, the same clock the words use.
       trim: { start: 0 },
+      // Cameras often record plain PCM sound, which phones and social apps won't play in an MP4.
+      audio: { codec: (await canEncodeAudio("aac")) ? "aac" : "opus", bitrate: 192_000 },
       video: {
         codec: "avc", bitrate: 10_000_000, forceTranscode: true, processedWidth: W, processedHeight: H, allowTransformationMetadata: false,
         process: (sample) => {
