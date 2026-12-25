@@ -88,10 +88,7 @@ export default function Analytics({ group }: { group: Group }) {
   return (
     <section>
       <header className="view-head">
-        <div>
-          <h1>Analytics</h1>
-          <p className="muted">{group.name}</p>
-        </div>
+        <h1>Analytics</h1>
         <div className="row">
           <div className="segmented" role="tablist">
             {(

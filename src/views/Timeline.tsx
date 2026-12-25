@@ -111,9 +111,7 @@ export default function Timeline({
       <header className="view-head">
         <div>
           <h1>Timeline</h1>
-          <p className={sync.failed ? "muted warn-text" : "muted"}>
-            {group.name} · {sync.label}
-          </p>
+          <p className={sync.failed ? "muted warn-text" : "muted"}>{sync.label}</p>
         </div>
         <div className="row">
           <ProjectFilter groupId={group.id} onManage={() => onNavigate("settings:team")} />

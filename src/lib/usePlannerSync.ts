@@ -43,7 +43,9 @@ export function usePlannerSync(groupId: string, reload: () => void) {
       ? "Saved on this computer (shared calendar not set up)"
       : status.error
         ? `Not synced: ${status.error}`
-        : `Shared with the team · synced ${status.lastSync ? new Date(status.lastSync).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }) : ""}`;
+        : status.lastSync
+          ? `Synced ${new Date(status.lastSync).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}`
+          : "Synced";
 
   return { status, label, syncSoon, syncNow, failed: !!status?.error };
 }

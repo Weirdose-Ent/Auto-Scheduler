@@ -282,6 +282,7 @@ function CaptionStyleGallery({
               onClick={() => onChange(s.id)}
               disabled={disabled}
               data-sound="select"
+              title={s.description || undefined}
             >
               <span className="style-card-name">
                 {s.name}
@@ -294,7 +295,6 @@ function CaptionStyleGallery({
                   <span className="style-card-blank">Drawing…</span>
                 )}
               </span>
-              {s.description && <span className="style-card-desc">{s.description}</span>}
             </button>
             <button className="style-card-edit small" onClick={() => onCustomise(s.id)} disabled={disabled} title="Change the font, colours, words and position">
               Customise
@@ -441,10 +441,7 @@ export default function Shorts({
   return (
     <section>
       <header className="view-head">
-        <div>
-          <h1>Make shorts</h1>
-          <p className="muted">{group.name} · captions for any clip, and landscape clips become portrait, made in DaVinci Resolve</p>
-        </div>
+        <h1>Make shorts</h1>
         <div className="row">
           <button onClick={onOpenSettings} data-sound="select">
             <span aria-hidden>⚙</span> Shorts settings
@@ -510,7 +507,6 @@ export default function Shorts({
             </select>
           </label>
         </div>
-        <p className="muted">Portrait and square clips keep the whole picture and just get captions.</p>
         <div className="options">
           <button className="primary" onClick={run} disabled={!ready || running || clips.length === 0}>
             {running ? "Working in Resolve…" : `Make ${clips.length || ""} short${clips.length === 1 ? "" : "s"}`}

@@ -7,11 +7,12 @@ import { applyShortcut, SHORTCUT_LABEL, shortcutWanted } from "../lib/shortcut";
 import { applyTheme, ThemeChoice, themeChoice } from "../lib/theme";
 import { play, setSoundsOn, soundsOn } from "../lib/sounds";
 import { ShortsSetup } from "./Shorts";
+import HowItWorks from "./HowItWorks";
 import TeamSettings from "./TeamSettings";
 import CalendarLink from "./CalendarLink";
 import PlatformAccess from "./PlatformAccess";
 
-export type SettingsArea = "groups" | "team" | "shorts" | "themes";
+export type SettingsArea = "groups" | "team" | "shorts" | "themes" | "help";
 
 function ThemesAccess() {
   const [autostart, setAutostart] = useState(false);
@@ -221,15 +222,12 @@ export default function Settings({
   return (
     <section>
       <header className="view-head">
-        <div>
-          <h1>Settings</h1>
-          <p className="muted">Your groups, your team, Make shorts, and how the app looks.</p>
-        </div>
+        <h1>Settings</h1>
         <div className="row">
           <div className="segmented" role="tablist">
-            {(["groups", "team", "shorts", "themes"] as const).map((a) => (
+            {(["groups", "team", "shorts", "themes", "help"] as const).map((a) => (
               <button key={a} role="tab" aria-selected={area === a} className={area === a ? "on" : ""} onClick={() => setArea(a)}>
-                {a === "groups" ? "Groups" : a === "team" ? "Team & projects" : a === "shorts" ? "Shorts" : "Themes & accessibility"}
+                {a === "groups" ? "Groups" : a === "team" ? "Team & projects" : a === "shorts" ? "Shorts" : a === "themes" ? "Themes & accessibility" : "How it works"}
               </button>
             ))}
           </div>
@@ -237,6 +235,7 @@ export default function Settings({
       </header>
 
       {area === "themes" && <ThemesAccess />}
+      {area === "help" && <HowItWorks group={groups.find((g) => g.id === activeId) ?? groups[0] ?? null} />}
       {area === "team" && <TeamSettings group={groups.find((g) => g.id === activeId) ?? groups[0] ?? null} />}
       {area === "shorts" && <ShortsSetup group={groups.find((g) => g.id === activeId) ?? groups[0] ?? null} />}
 

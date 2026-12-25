@@ -41,7 +41,7 @@ Settings → Groups → edit the group → "Shared To-Do list and Timeline":
 - Username / password: that person's Radicale login. The password goes into the
   macOS Keychain / Windows Credential Manager, never into a file.
 
-The To-Do and Timeline pages then show "Shared with the team · synced HH:MM".
+The To-Do and Timeline pages then show "Synced HH:MM".
 The calendars are created automatically on first sync.
 
 ## Apple Calendar / Reminders (optional)

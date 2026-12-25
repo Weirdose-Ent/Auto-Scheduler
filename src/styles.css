@@ -552,14 +552,12 @@ details.team-only[open] { background: var(--surface); border-radius: var(--radiu
 .style-card-art { display: grid; place-items: center; min-height: 96px; padding: 18px; border-radius: 12px; background: #1c1c21; }
 .style-card-art img { display: block; max-width: 100%; max-height: 150px; height: auto; }
 .style-card-blank { color: #8b8b94; font-size: 13px; }
-.style-card-desc { font-size: 12.5px; color: var(--muted); line-height: 1.45; }
 .style-card-edit { position: absolute; top: 8px; right: 10px; opacity: 0.75; }
 .style-card:hover .style-card-edit, .style-card.on .style-card-edit, .style-card-edit:focus-visible { opacity: 1; }
 .frames .style-card-pick { padding: 8px; }
 .frames .style-card-name { padding-right: 0; flex-wrap: wrap; font-size: 12.5px; }
 .frames .style-card-art { padding: 0; min-height: 0; background: none; }
 .frames .style-card-art img { width: 100%; max-height: none; aspect-ratio: 9 / 16; object-fit: cover; border-radius: 10px; }
-.frames .style-card-desc { display: none; }
 .frames .style-card-edit { position: static; margin: 0 8px 8px; }
 .row-between { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 details.team-only { max-width: 680px; box-sizing: border-box; margin-top: 18px; padding: 0 20px; }
@@ -740,12 +738,18 @@ details.team-only[open] { background: var(--surface); border-radius: var(--radiu
 .banner.info { background: var(--accent-soft); color: var(--text); font-size: 13px; line-height: 1.5; }
 .banner.info strong { color: var(--accent-ink); }
 
+/* Settings → How it works */
+.how-it-works ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; line-height: 1.5; }
+.how-it-works details { margin-top: 12px; }
+.how-it-works dl { margin: 0; display: grid; gap: 10px; }
+.how-it-works dt { font-weight: 600; }
+.how-it-works dd { margin: 2px 0 0; color: var(--muted); line-height: 1.5; }
+
 /* Schedule: best time to post heatmap (one hue, light to dark: --s is 0..1) */
 button.on-toggle { background: var(--accent-soft); color: var(--accent-ink); border-color: transparent; }
 .best-times { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 14px 16px; margin-bottom: 12px; }
 .best-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
 .best-head h2 { font-size: 15px; margin: 0; }
-.best-head .muted { font-size: 12.5px; }
 .best-head .segmented button { padding: 4px 12px; font-size: 12.5px; }
 .best-body { display: grid; grid-template-columns: minmax(0, 1fr) 210px; gap: 18px; align-items: start; }
 .heat { display: grid; grid-template-columns: 34px repeat(24, minmax(0, 1fr)); gap: 2px; }
@@ -770,7 +774,6 @@ button.on-toggle { background: var(--accent-soft); color: var(--accent-ink); bor
 .heat-legend { display: flex; align-items: center; gap: 8px; font-size: 11.5px; }
 .heat-legend .muted { margin: 0; }
 .heat-ramp { flex: 1; height: 8px; border-radius: 4px; background: linear-gradient(90deg in oklab, var(--sunken), var(--accent)); }
-.best-side .small { font-size: 11.5px; margin: 0; }
 @media (max-width: 900px) { .best-body { grid-template-columns: 1fr; } }
 /* Settings → Connected platforms */
 .platform-access .platform-access-rows { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 8px; }

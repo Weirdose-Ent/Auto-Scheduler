@@ -74,16 +74,7 @@ export default function BestTimes({
   return (
     <div className="best-times">
       <div className="best-head">
-        <div>
-          <h2>Best time to post</h2>
-          <p className="muted">
-            {grid.source === "blend"
-              ? `From ${grid.used} of your posts in the last 90 days, blended with a general guide.`
-              : grid.used > 0
-                ? `General guide for now. It switches to your own numbers once ${platform === "all" ? "this group has" : "this platform has"} 8 posts with views (${grid.used} so far).`
-                : "General guide for now. It learns from your own posts once they have views."}
-          </p>
-        </div>
+        <h2>Best time to post</h2>
         <div className="segmented" role="tablist" aria-label="Platform">
           {PLATFORMS.map(([id, label]) => (
             <button
@@ -164,7 +155,6 @@ export default function BestTimes({
             <span className="heat-ramp" />
             <span className="muted">Better</span>
           </div>
-          <p className="muted small">A dot marks a slot you have posted in. Times are this computer's time.</p>
         </aside>
       </div>
     </div>
