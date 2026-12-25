@@ -19,9 +19,9 @@ jobs:
       - if: env.HAS_TOKEN != 'true'
         run: echo "No PHONE_SITE_DEPLOY secret yet, so the phone site wasn't deployed."
       - if: env.HAS_TOKEN == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - if: env.HAS_TOKEN == 'true'
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: 22, cache: npm }
       - if: env.HAS_TOKEN == 'true'
         run: npm ci && npm run mobile:build && node --test mobile/worker.test.mjs
@@ -30,4 +30,4 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.PHONE_SITE_DEPLOY }}
           CLOUDFLARE_ACCOUNT_ID: 06298d052ebed8ae87e85531d9e688a5
-        run: npx --yes wrangler@4 pages deploy dist --project-name auto-scheduler-view --branch main
+        run: npx --yes wrangler@4.173.1 pages deploy dist --project-name auto-scheduler-view --branch main
