@@ -7,6 +7,7 @@ import TimelineView from "./views/TimelineView";
 import AnalyticsView from "./views/AnalyticsView";
 import Notifications from "./views/Notifications";
 import ResearchView from "./views/ResearchView";
+import AddToHome from "./views/AddToHome";
 
 type Tab = "schedule" | "todo" | "timeline" | "analytics" | "research";
 const TABS: { id: Tab; label: string; icon: string }[] = [
@@ -66,6 +67,7 @@ function GroupPicker() {
           <span aria-hidden>›</span>
         </a>
       ))}
+      <AddToHome />
     </div>
   );
 }
@@ -141,6 +143,7 @@ function GroupView({ groupId, tab }: { groupId: string; tab: Tab }) {
         {snap && tab === "timeline" && <TimelineView snap={snap} />}
         {snap && tab === "analytics" && <AnalyticsView snap={snap} />}
         {snap && tab === "research" && <ResearchView demo={groupId === "demo"} nonce={nonce} />}
+        <AddToHome />
       </main>
 
       <nav className="tabs">
