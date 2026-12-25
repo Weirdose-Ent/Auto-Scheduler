@@ -11,6 +11,9 @@ export type Group = {
   calendarPrefix?: string | null;
 };
 export type GroupWithKey = Group & { hasApiKey: boolean; hasCalendarPassword: boolean; hasMetaToken: boolean; sharesWorkspaceWith: string[] };
+/** A group Daily Dose hosts: who I am in it, and everyone in it. */
+export type HostedPerson = { id: string; name: string; role: "owner" | "member"; joinedAt?: number | null };
+export type HostedGroup = { me: HostedPerson; people: HostedPerson[] };
 export type SyncStatus = { enabled: boolean; lastSync?: string | null; error?: string | null };
 
 /** Research Technologies, published by Claude about once a day (format: research/README.md). */
@@ -202,6 +205,14 @@ export const api = {
   createInvite: (groupId: string, calendarUser?: string, calendarPassword?: string) =>
     invoke<{ code: string; passcode: string }>("create_invite", { groupId, calendarUser, calendarPassword }),
   acceptInvite: (code: string, passcode: string) => invoke<Group>("accept_invite", { code, passcode }),
+  /** Null in builds without hosted groups (src-tauri/src/hosted.rs). */
+  hostedUrl: () => invoke<string | null>("hosted_url"),
+  hostedHost: (code: string, groupName: string, name: string, email: string) => invoke<Group>("hosted_host", { code, groupName, name, email }),
+  hostedJoin: (code: string, name: string) => invoke<Group>("hosted_join", { code, name }),
+  hostedGroup: (groupId: string) => invoke<HostedGroup>("hosted_group", { groupId }),
+  hostedInvite: (groupId: string) => invoke<string>("hosted_invite", { groupId }),
+  hostedRemovePerson: (groupId: string, personId: string) => invoke<void>("hosted_remove_person", { groupId, personId }),
+  hostedConnect: (groupId: string, platform: string) => invoke<string>("hosted_connect", { groupId, platform }),
   policyStatus: () => invoke<PolicyStatus>("policy_status"),
   acceptPolicy: (name: string, version: string) => invoke<PolicyStatus>("accept_policy", { name, version }),
   phoneSiteSettings: () => invoke<PhoneSiteInfo>("phone_site_settings"),

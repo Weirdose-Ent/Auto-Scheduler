@@ -17,6 +17,7 @@ import { warmScreens } from "./lib/warm";
 import Notices from "./views/Notices";
 import { Select } from "./views/Menu";
 import { startUpdateChecks } from "./lib/updater";
+import { useHostedUrl } from "./views/Hosted";
 
 type View = "schedule" | "shorts" | "todo" | "timeline" | "analytics" | "research" | "settings";
 
@@ -99,6 +100,7 @@ export default function App() {
     if (activeId) localStorage.setItem(ACTIVE_KEY, activeId);
   }, [activeId]);
 
+  const hostedUrl = useHostedUrl();
   const active = groups.find((g) => g.id === activeId) ?? null;
 
   // Check the shorts setup once at launch (and per group) so Make shorts opens ready.
@@ -130,7 +132,8 @@ export default function App() {
           options={groups.map((g) => ({ value: g.id, label: g.name }))}
         />
         <nav>
-          {NAV.map((n) => (
+          {/* The research feed is only for the Weirdose team so far. */}
+          {NAV.filter((n) => n.id !== "research" || !hostedUrl || active?.server !== hostedUrl).map((n) => (
             <button
               key={n.id}
               className={view === n.id ? "nav active" : "nav"}

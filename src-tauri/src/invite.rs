@@ -97,6 +97,10 @@ pub fn create_invite(
     calendar_password: Option<String>,
 ) -> Result<Invite, String> {
     let g = state.store.get(&group_id)?;
+    // That key would be this person's own login: hosted groups invite with a one-time code instead.
+    if crate::hosted::is_hosted(&g.server) {
+        return Err("Invite people to this group from its People list.".into());
+    }
     let api_key = groups::get_api_key(&group_id)?;
     let clean = |s: Option<String>| s.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
     let payload = Payload {
