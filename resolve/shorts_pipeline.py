@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Daily Dose shorts pipeline for DaVinci Resolve Studio.
 
-Turns landscape clips into captioned 1080x1920 shorts, unattended:
+Turns any clip, landscape or portrait, into a captioned 1080x1920 short, unattended:
 
   1. Opens DaVinci Resolve if it isn't running, and connects to it.
   2. Creates a fresh project (1080x1920, input scaling "scale to crop").
-  3. For each clip: imports it, puts it on its own timeline and runs Resolve's
-     Smart Reframe (face/subject tracking) unless the clip is already vertical.
+  3. For each clip: imports it and puts it on its own timeline. Landscape clips
+     get Resolve's Smart Reframe (face/subject tracking); portrait and square
+     clips keep the whole picture as filmed.
   4. Transcribes the audio with Resolve's own CreateSubtitlesFromAudio.
   5. Adds captions in the group's style (see styles/*.json): word-by-word Text+
      titles, or Resolve's subtitle track burned in.
@@ -42,6 +43,7 @@ if HERE not in sys.path:
 from censor import load_words  # noqa: E402
 from captions import Caption, build_captions, build_phrases, frames_to_timecode, phrase_text, to_srt  # noqa: E402
 from faces import choose_layout, count_faces  # noqa: E402
+from orientation import as_shown  # noqa: E402
 
 VIDEO_EXTS = {".mp4", ".mov", ".mxf", ".mkv", ".avi", ".m4v", ".braw", ".mts"}
 TEXT_CLIP_LEN = 125  # frames per Text+ title on the helper timeline (Resolve's default)
@@ -183,6 +185,12 @@ def clip_size(mpi) -> tuple[int, int]:
         return 0, 0
 
 
+def fit_zoom(src_w: int, src_h: int, width: int, height: int) -> float:
+    """Zoom that shows the whole clip in the frame, given 'scale to crop' has filled it."""
+    across, down = width / src_w, height / src_h
+    return min(across, down) / max(across, down)
+
+
 def textplus_tool(item):
     comp = item.GetFusionCompByIndex(1)
     if not comp:
@@ -278,7 +286,7 @@ class Pipeline:
         if not items:
             raise RuntimeError("Resolve could not import this file.")
         mpi = items[0]
-        w, h = clip_size(mpi)
+        w, h = as_shown(path, *clip_size(mpi))
         rec["source_size"] = f"{w}x{h}"
 
         tl_name = unique_timeline_name(self.project, f"{name} 9x16")
@@ -289,19 +297,25 @@ class Pipeline:
         rec["timeline"] = tl_name
         tl_fps = float(tl.GetSetting("timelineFrameRate") or self.fps)
 
-        # 1. Layout: follow the speaker (Smart Reframe) or, with two or more
-        #    people in frame, show the whole shot over a blurred copy ("wide").
+        # 1. Layout. Portrait and square clips keep the whole picture as filmed; the
+        #    layout options are only for landscape clips: follow the speaker (Smart
+        #    Reframe) or, with two or more people in frame, show the whole shot over
+        #    a blurred copy ("wide").
         vertical = h >= w and w > 0
         layout = self.args.layout
         if layout == "auto":
             counts = None if vertical or self.args.no_reframe else count_faces(path)
             rec["faces"] = counts
             layout = choose_layout(counts)
-        if self.args.no_reframe:
+        if vertical:
+            if fit_zoom(w, h, self.args.width, self.args.height) >= 0.98:
+                rec["reframe"] = "already portrait, kept as filmed"
+            else:  # e.g. 4:5 or square: filling the frame would cut the sides off
+                self.make_wide(tl, mpi, w, h)
+                rec["reframe"] = "whole picture kept over blurred background"
+            log(f"  Portrait or square clip: {rec['reframe']}.")
+        elif self.args.no_reframe:
             rec["reframe"] = "skipped (--no-reframe)"
-        elif vertical:
-            rec["reframe"] = "skipped (already vertical)"
-            log("  Already vertical, no reframe needed.")
         elif layout == "wide":
             self.make_wide(tl, mpi, w, h)
             rec["reframe"] = "wide (whole shot over blurred background)"
@@ -336,7 +350,7 @@ class Pipeline:
         return rec
 
     def make_wide(self, tl, mpi, src_w: int, src_h: int) -> None:
-        """Whole frame across the width, over a blurred, cropped copy of itself."""
+        """The whole picture, over a blurred, cropped copy of itself."""
         base = (tl.GetItemListInTrack("video", 1) or [None])[0]
         if not base:
             raise RuntimeError("No clip on the timeline to lay out.")
@@ -352,9 +366,7 @@ class Pipeline:
         }]) or []
         if not placed:
             raise RuntimeError("Could not add the foreground copy for the wide layout.")
-        # With 'scale to crop' the clip fills the frame height; shrink it to fit the width.
-        filled_width = self.args.height * src_w / src_h
-        zoom = self.args.width / filled_width
+        zoom = fit_zoom(src_w, src_h, self.args.width, self.args.height)
         placed[0].SetProperty("ZoomX", zoom)
         placed[0].SetProperty("ZoomY", zoom)
         # Blur the background copy with a Fusion Blur node.
@@ -667,7 +679,7 @@ def load_style(path: str | None) -> dict:
 
 
 def parse_args(argv=None):
-    ap = argparse.ArgumentParser(description="Landscape clips -> captioned 9:16 shorts in DaVinci Resolve.")
+    ap = argparse.ArgumentParser(description="Any clip -> captioned 9:16 shorts in DaVinci Resolve.")
     ap.add_argument("clips", nargs="*", help="Video files to convert.")
     ap.add_argument("--folder", help="Convert every video in this folder too.")
     ap.add_argument("--out", required=True, help="Folder for the finished shorts, .srt files and report.json.")
@@ -680,11 +692,11 @@ def parse_args(argv=None):
     ap.add_argument("--height", type=int, default=1920)
     ap.add_argument("--fps", type=float, help="Timeline frame rate (default: the first clip's).")
     ap.add_argument("--layout", choices=["auto", "follow", "wide"], default="auto",
-                    help="follow = Smart Reframe on the speaker; wide = whole shot over a blurred "
+                    help="For landscape clips. follow = Smart Reframe on the speaker; wide = whole shot over a blurred "
                          "background (for two or more people); auto = wide when most sampled frames "
                          "show 2+ faces (needs opencv-python<5, otherwise follow).")
     ap.add_argument("--blur", type=float, default=40, help="Background blur for the wide layout.")
-    ap.add_argument("--no-reframe", action="store_true", help="Skip Smart Reframe (plain centre crop).")
+    ap.add_argument("--no-reframe", action="store_true", help="Landscape clips get a plain centre crop, no Smart Reframe.")
     ap.add_argument("--no-captions", action="store_true")
     ap.add_argument("--censor", metavar="LIST",
                     help="Hide swear words in captions (f*ck). LIST is a word-list file, or 'default' for "

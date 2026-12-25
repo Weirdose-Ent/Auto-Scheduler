@@ -60,6 +60,19 @@ npm run mobile:build
 cd mobile && npx wrangler pages deploy dist --project-name auto-scheduler-view
 ```
 
+## Notifications
+
+The bell at the top turns them on for that phone (on an iPhone, add the site to
+the Home Screen first). The worker saves the phone's push address and the
+signed-in email in KV under `push/sub/`. The desktop app that publishes the site
+checks every 10 minutes and sends news between 8am and 10pm (that computer's
+time): new To-Dos assigned to the person, To-Dos due today or overdue, and failed
+posts. It only works while that app is running. The first run makes the signing
+key (`push/vapid.json`); the worker never serves it.
+
+People are matched to To-Dos by *Phone site email* in Settings → Team. While no
+emails are set, everyone hears about every To-Do. Code: `src-tauri/src/push.rs`.
+
 ## Publish by hand (without KV)
 
 ```sh

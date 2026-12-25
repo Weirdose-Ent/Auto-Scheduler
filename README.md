@@ -21,9 +21,13 @@ Teammates: see **[docs/INSTALL.md](docs/INSTALL.md)** to install and set up.
   with To-Dos and Timeline items alongside and a **Project** filter. Shows the last
   saved copy when the PC running Postiz is off.
 - **New post.** Accounts, video, caption, time; per-platform options (YouTube title,
-  visibility, tags, made-for-kids, thumbnail; TikTok privacy, comments, duet, stitch,
-  always to the TikTok inbox as a draft; Instagram Reel/post/Story, collaborators,
-  **trial reels**); cover frames. Failed posts get **Retry**.
+  visibility, tags, made-for-kids, thumbnail; TikTok always to the inbox as a draft;
+  Instagram Reel/post/Story, collaborators, **trial reels**); a different caption per
+  platform; a cover frame picked from the video. A half-written post is kept.
+- **Edit post.** Change a scheduled or draft post's caption, time or video, or fix a
+  failed one and send it again. Postiz's API can't change a post or say what video it
+  has, so the app remembers the video and swaps in a new copy (`src-tauri/src/edit.rs`).
+- **Failed post alerts.** Checked every 10 minutes while the app runs.
 - **Analytics.** Overview across every account, **Graphs**, a sortable per-post table
   with CSV export, history saved every 6 hours in each group's `metrics.sqlite`, and
   **hook scores** (Instagram skip rate for now).
@@ -32,8 +36,8 @@ Teammates: see **[docs/INSTALL.md](docs/INSTALL.md)** to install and set up.
   events and dates by month. Synced for the whole team through Radicale
   (`cal.weirdose.com`, see `docs/radicale-setup.md`), plus a private calendar
   subscribe link per group for Google, Apple or Outlook Calendar.
-- **Make shorts.** Landscape clips to 1080×1920 with DaVinci Resolve Studio (Smart
-  Reframe, speech-to-text), 14 caption looks named after their fonts plus a style
+- **Make shorts.** Any clip to a captioned 1080×1920 short with DaVinci Resolve Studio
+  (landscape clips are reframed with Smart Reframe; speech-to-text), 14 caption looks named after their fonts plus a style
   editor, finished shorts as drafts. See `resolve/README.md`.
 - **What's working.** Claude's daily list of trends, platform tips, hooks and how-to
   guides, read from the team calendar server; Saved and Closed today per person;
@@ -45,7 +49,8 @@ Teammates: see **[docs/INSTALL.md](docs/INSTALL.md)** to install and set up.
   open at login (Settings → Themes & accessibility).
 - **Updates itself** from GitHub Releases, signed. See `docs/updates.md`.
 - **Phone site (view-only).** `mobile/` is a small website at `view.weirdose.com`
-  showing schedule, To-Dos, Timeline, analytics and What's working. It redeploys
+  showing schedule, To-Dos, Timeline, analytics and What's working, with
+  notifications for To-Dos and failed posts. It redeploys
   itself from GitHub. See `mobile/README.md`.
 
 ## How it talks to Postiz
