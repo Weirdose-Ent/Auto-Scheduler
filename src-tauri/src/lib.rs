@@ -1,6 +1,7 @@
 mod caldav;
 mod feed;
 mod commands;
+mod edit;
 mod groups;
 mod invite;
 mod metrics;
@@ -9,6 +10,7 @@ mod policy;
 mod postiz;
 mod platform_data;
 mod publish;
+mod push;
 mod snapshot;
 mod reauth;
 mod reminders;
@@ -127,6 +129,8 @@ pub fn run() {
             commands::list_posts,
             commands::create_post,
             commands::delete_post,
+            commands::edit_post,
+            commands::post_media,
             commands::upload_media,
             commands::export_phone_site,
             publish::phone_site_settings,

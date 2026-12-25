@@ -1,3 +1,4 @@
+import { localServer, setLocalServer } from "../lib/newPost";
 import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
@@ -304,6 +305,10 @@ export default function Settings({
               <label className="field">
                 <span>Postiz address</span>
                 <input value={editing.server} onChange={(e) => setEditing({ ...editing, server: e.target.value })} />
+              </label>
+              <label className="field">
+                <span>For files over 99 MB, if Postiz runs on this computer (optional)</span>
+                <input defaultValue={localServer()} onChange={(e) => setLocalServer(e.target.value)} placeholder="http://localhost:4007" />
               </label>
               <label className="field">
                 <span>Postiz customer ID (optional)</span>
