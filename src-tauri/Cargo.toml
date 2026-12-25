@@ -36,6 +36,8 @@ tauri-plugin-notification = "2"
 aes-gcm = "0.10"
 pbkdf2 = "0.12"
 sha2 = "0.10"
+hkdf = "0.12"
+p256 = { version = "0.13", features = ["ecdh", "ecdsa"] }
 base64 = "0.22"
 rand = "0.8"
 

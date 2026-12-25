@@ -108,6 +108,59 @@ async fn put(http: &reqwest::Client, url: &str, token: &str, body: String) -> Re
     Err(format!("Cloudflare said {status}: {msg}"))
 }
 
+/// The phone site's storage, for things other than the snapshots (push.rs).
+pub struct Kv {
+    http: reqwest::Client,
+    /// Ends in the namespace id.
+    base: String,
+    token: String,
+}
+
+impl Kv {
+    /// None on computers that don't publish the phone site.
+    pub fn from_settings(state: &AppState) -> Result<Option<Self>, String> {
+        let s: PhoneSiteSettings = read(state, SETTINGS);
+        let (Some(acct), Some(ns), Some(token)) = (s.account_id, s.namespace_id, token()) else { return Ok(None) };
+        if !valid_id(&acct) || !valid_id(&ns) {
+            return Err("The Cloudflare account or KV namespace id doesn't look right.".into());
+        }
+        Ok(Some(Self { http: reqwest::Client::new(), base: format!("{API}/accounts/{acct}/storage/kv/namespaces/{ns}"), token }))
+    }
+
+    fn value_url(&self, key: &str) -> String {
+        format!("{}/values/{}", self.base, urlencode(key))
+    }
+
+    /// None when there's nothing saved under that name. Any other problem is an error.
+    pub async fn get(&self, key: &str) -> Result<Option<String>, String> {
+        let res = self.http.get(self.value_url(key)).bearer_auth(&self.token).send().await.map_err(|e| format!("Cloudflare: {}", e.without_url()))?;
+        match res.status() {
+            s if s.is_success() => res.text().await.map(Some).map_err(|e| e.without_url().to_string()),
+            reqwest::StatusCode::NOT_FOUND => Ok(None),
+            s => Err(format!("Cloudflare said {s} when reading the phone site's storage")),
+        }
+    }
+
+    pub async fn put(&self, key: &str, body: String) -> Result<(), String> {
+        put(&self.http, &self.value_url(key), &self.token, body).await
+    }
+
+    pub async fn delete(&self, key: &str) -> Result<(), String> {
+        delete(&self.http, &self.value_url(key), &self.token).await
+    }
+
+    /// Names that start with `prefix` (up to 1,000, far more phones than a team has).
+    pub async fn list(&self, prefix: &str) -> Result<Vec<String>, String> {
+        let url = format!("{}/keys", self.base);
+        let res = self.http.get(url).query(&[("prefix", prefix)]).bearer_auth(&self.token).send().await.map_err(|e| format!("Cloudflare: {}", e.without_url()))?;
+        if !res.status().is_success() {
+            return Err(format!("Cloudflare said {} when listing the phone site's storage", res.status()));
+        }
+        let v: serde_json::Value = res.json().await.map_err(|e| e.without_url().to_string())?;
+        Ok(v["result"].as_array().into_iter().flatten().filter_map(|k| k["name"].as_str().map(String::from)).collect())
+    }
+}
+
 /// Builds every group's snapshot and uploads them. Does nothing (Ok(None)) until set up.
 pub async fn publish(state: &AppState) -> Result<Option<PublishStatus>, String> {
     let s: PhoneSiteSettings = read(state, SETTINGS);
@@ -225,6 +278,25 @@ pub fn start_background_publish(app: AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn storage_tells_missing_from_broken() {
+        let mut server = mockito::Server::new_async().await;
+        server.mock("GET", "/values/push%2Fa").with_body("hi").create_async().await;
+        server.mock("GET", "/values/push%2Fnone").with_status(404).create_async().await;
+        server.mock("GET", "/values/push%2Fdown").with_status(500).create_async().await;
+        server
+            .mock("GET", "/keys")
+            .match_query(mockito::Matcher::UrlEncoded("prefix".into(), "push/sub/".into()))
+            .with_body(r#"{"result":[{"name":"push/sub/1"},{"name":"push/sub/2","metadata":{}}]}"#)
+            .create_async()
+            .await;
+        let kv = Kv { http: reqwest::Client::new(), base: server.url(), token: "t".into() };
+        assert_eq!(kv.get("push/a").await.unwrap().as_deref(), Some("hi"));
+        assert_eq!(kv.get("push/none").await.unwrap(), None);
+        assert!(kv.get("push/down").await.is_err(), "so nothing is sent twice because the log couldn't be read");
+        assert_eq!(kv.list("push/sub/").await.unwrap(), ["push/sub/1", "push/sub/2"]);
+    }
 
     #[test]
     fn ids_and_keys() {

@@ -1,3 +1,9 @@
+/**
+ * Posting straight to TikTok needs TikTok's extra audit. Until the team applies for
+ * it (decided 14 Dec 2026: inbox drafts only), New post doesn't offer it.
+ */
+export const TIKTOK_DIRECT_POST: boolean = false;
+
 /** Official pages YouTube and TikTok require the app to link to (docs/platform-audits.md). */
 export const LINKS = {
   youtubeTerms: "https://www.youtube.com/t/terms",

@@ -22,7 +22,7 @@ pub fn new_token() -> String {
     (0..32).map(|_| CHARS[r.gen_range(0..CHARS.len())] as char).collect()
 }
 
-fn plain(html: &str) -> String {
+pub fn plain(html: &str) -> String {
     let mut out = String::new();
     let mut in_tag = false;
     for c in html.replace("</p>", "\n").replace("<br>", "\n").chars() {

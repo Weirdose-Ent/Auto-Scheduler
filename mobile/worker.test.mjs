@@ -96,3 +96,56 @@ test("the worker filters groups.json and refuses other groups' snapshots", async
     globalThis.fetch = realFetch;
   }
 });
+
+test("phones can sign up for notifications, and only from this site", async () => {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (u) => (String(u).startsWith(TEAM) ? new Response(JSON.stringify({ keys: [jwk] })) : realFetch(u));
+  try {
+    const store = new Map([["push/key.json", '{"publicKey":"BPub"}'], ["push/vapid.json", '{"private":"secret"}']]);
+    const env = {
+      ASSETS: assets,
+      SNAPSHOTS: { get: async (k) => store.get(k) ?? null, put: async (k, v) => void store.set(k, v), delete: async (k) => void store.delete(k) },
+    };
+    const exp = Math.floor(Date.now() / 1000) + 600;
+    const jo = await token({ exp });
+    const sam = await token({ exp, email: "sam@example.com" });
+    const site = "https://view.weirdose.com";
+    const call = (path, body, { who = jo, origin = site, type = "application/json" } = {}) =>
+      worker.fetch(
+        new Request(site + path, {
+          method: body ? "POST" : "GET",
+          headers: { ...(who && { "Cf-Access-Jwt-Assertion": who }), ...(body && { Origin: origin, "Content-Type": type }) },
+          body: body && JSON.stringify(body),
+        }),
+        env,
+      );
+    const sub = { endpoint: "https://web.push.apple.com/abc", keys: { p256dh: "BKey_-", auth: "au" }, posts: false };
+    const subs = () => [...store.keys()].filter((k) => k.startsWith("push/sub/"));
+
+    assert.deepEqual(await (await call("/push/key.json")).json(), { publicKey: "BPub" });
+    assert.equal((await call("/push/key.json", null, { who: null })).status, 401);
+    for (const secret of ["/push/vapid.json", "/push/sub/abc", "/push/state/abc"]) assert.equal((await call(secret)).status, 404, secret);
+
+    assert.equal((await call("/push/subscribe", sub, { who: null })).status, 401, "signed out");
+    assert.equal((await call("/push/subscribe", sub, { origin: "https://evil.example" })).status, 400, "another site");
+    assert.equal((await call("/push/subscribe", sub, { type: "text/plain" })).status, 400);
+    for (const endpoint of ["https://evil.example/x", "http://web.push.apple.com/x", "https://push.apple.com.evil.example/x", 5]) {
+      assert.equal((await call("/push/subscribe", { ...sub, endpoint })).status, 400, String(endpoint));
+    }
+    assert.equal(subs().length, 0);
+
+    assert.equal((await call("/push/subscribe", { ...sub, email: "boss@example.com" })).status, 200);
+    const saved = JSON.parse(store.get(subs()[0]));
+    assert.equal(saved.email, "jo@example.com", "the email comes from the sign-in, not the request");
+    assert.deepEqual([saved.todos, saved.posts], [true, false]);
+    await call("/push/subscribe", sub);
+    assert.equal(subs().length, 1, "the same phone is saved once");
+
+    await call("/push/unsubscribe", { endpoint: sub.endpoint }, { who: sam });
+    assert.equal(subs().length, 1, "someone else can't turn it off");
+    await call("/push/unsubscribe", { endpoint: sub.endpoint });
+    assert.equal(subs().length, 0);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
