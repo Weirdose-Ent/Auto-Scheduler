@@ -188,3 +188,19 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 .r-more { justify-self: start; text-align: left; padding: 2px 0; min-height: 36px; font-size: 14px; }
 .r-closed { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
 .r-closed .r-title { display: block; margin-top: 2px; font-size: 15px; }
+
+/* Add to Home Screen */
+.add-home { display: block; width: 100%; margin-top: 20px; min-height: 48px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--accent); font-weight: 600; }
+.sheet { width: 100%; max-width: 480px; margin: auto auto 0; padding: 0; border: none; border-radius: 20px 20px 0 0; background: var(--surface); color: var(--text); }
+.sheet::backdrop { background: rgb(0 0 0 / 0.45); }
+.sheet[open] { animation: sheet-up 0.25s ease-out; }
+@keyframes sheet-up { from { transform: translateY(100%); } }
+@media (prefers-reduced-motion: reduce) { .sheet[open] { animation: none; } }
+.sheet-body { display: grid; justify-items: center; gap: 10px; text-align: center; padding: 24px 20px calc(16px + env(safe-area-inset-bottom)); }
+.sheet-body img { border-radius: 15px; }
+.sheet-body h2 { font-size: 20px; }
+.sheet-body p { margin: 0; }
+.sheet-body ol { justify-self: stretch; margin: 4px 0; padding-left: 24px; text-align: left; display: grid; gap: 12px; line-height: 1.45; }
+.sheet-body .button, .sheet-body .link-btn { width: 100%; min-height: 48px; border-radius: 12px; }
+.sheet-body .button { border: none; }
+.inline-icon { width: 20px; height: 20px; vertical-align: -4px; color: var(--accent); }

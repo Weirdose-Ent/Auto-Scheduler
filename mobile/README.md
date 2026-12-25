@@ -28,6 +28,15 @@ The snapshot holds the schedule, To-Dos, Timeline and the last 30 days of saved
 post analytics (views and likes). Hook scores show "not enough data yet" until
 the formula is decided.
 
+## Add to Home Screen
+
+On a phone, a pop-up offers this once, and a button at the end of every page
+offers it any time (`src/install.ts`, `src/views/AddToHome.tsx`). Android browsers
+based on Chrome add it on one tap; they only allow that after a tap and about 30
+seconds on the site, so the pop-up waits for them. iPhones don't let a site add
+itself, so the pop-up shows the steps. Neither shows once it's opened from the
+Home Screen.
+
 ## Try it
 
 ```sh
