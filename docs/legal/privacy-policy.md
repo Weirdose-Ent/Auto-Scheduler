@@ -2,7 +2,7 @@
 > covers the website and the shop, so never paste this over all of it: replace only
 > section 9. The website is the master copy; keep this in step with it. When it
 > changes, bump `POLICY_VERSION` in `src-tauri/src/policy.rs`. Not legal advice.
-> Wording of 22 December 2026.
+> Wording of 25 December 2026.
 
 ## 9. Daily Dose, our video planning app
 
@@ -53,6 +53,7 @@ We use Meta's tools to see the connected Pages and Instagram accounts, publish p
 - **Team members' computers.** The app on each person's computer keeps a copy of their group's schedule, statistics, To-Do list and Timeline so it can work offline. Passwords and access keys the app uses are kept in the computer's secure keychain.
 - **Cloudflare** provides the secure (HTTPS) connection to our server, stores uploaded media so the platforms can collect it, and runs the sign-in and read-only copy for our phone site. Cloudflare acts on our instructions and may process information outside the UK, protected by the safeguards described in section 4.
 - **GitHub** (Microsoft) hosts the app's updates. When the app checks for a new version, GitHub receives your IP address, as any website would. No Daily Dose content is sent.
+- **Phone notifications**, only if you turn them on. We keep the address your phone's browser gives us for notifications, with your email, and send each notification through that browser's own service (Apple, Google, Mozilla or Microsoft). It is encrypted so only your phone can read it. Turn them off at any time with the bell on the phone site.
 - **The platforms we post to** (Meta, TikTok, Google/YouTube) receive the content and settings for each post when it is sent to them.
 
 Uploaded videos and images are stored at long, random web addresses so the platforms can collect them. Anyone who has a file's exact address could open it.

@@ -36,11 +36,11 @@ solicitor to look over the drafts before the first client group.
 
 ## Leon's to-do list
 
-1. The Privacy Policy and Terms are finished (22 Dec 2026). Get both sections onto the
-   website, with Privacy **and** Terms linked on the home page without opening a menu
-   (TikTok checks this), then take the maintenance page off.
-2. `POLICY_VERSION` in `src-tauri/src/policy.rs` is bumped to match, so everyone
-   re-reads them after the next release. Release only once the pages are live.
+1. The Privacy Policy and Terms are public (checked 25 Dec 2026). The home page is still
+   the maintenance page: TikTok checks that Privacy **and** Terms are linked there without
+   opening a menu, so open it before applying.
+2. `POLICY_VERSION` in `src-tauri/src/policy.rs` matches the date on the pages, so everyone
+   re-reads them after the next release. When the pages change, bump it again.
 3. Keep a short **record of processing** (what data, why, where, how long): the
    lists in section 9 of the Privacy Policy are a good start; save it with your business records.
 4. Before the first client group: sign processing terms with the client, give the
