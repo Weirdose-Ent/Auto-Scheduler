@@ -204,3 +204,14 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 .r-more { justify-self: start; text-align: left; padding: 2px 0; min-height: 36px; font-size: 14px; }
 .r-closed { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
 .r-closed .r-title { display: block; margin-top: 2px; font-size: 15px; }
+
+/* Notifications */
+.top-actions { display: flex; }
+.bell-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.bell p { line-height: 1.45; margin: 6px 0; }
+.bell-row { display: flex; gap: 12px; align-items: center; min-height: 44px; }
+.bell-row input { width: 20px; height: 20px; flex: none; accent-color: var(--accent); }
+.bell-row .small { display: block; margin: 0; }
+.bell .button { border: none; min-height: 44px; }
+.bell .button:disabled { opacity: 0.5; }
+.bell .note { margin: 10px 0 0; }

@@ -19,6 +19,8 @@ pub enum PostizError {
     RateLimited,
     #[error("Postiz error {status}: {body}")]
     Api { status: u16, body: String },
+    #[error("Can't read the file: {0}")]
+    File(String),
     #[error("Unexpected reply from Postiz: {0}")]
     Decode(String),
 }
@@ -211,8 +213,18 @@ pub struct NewPost {
     /// Used for YouTube (required there) and as the TikTok title.
     #[serde(default)]
     pub title: Option<String>,
+    /// Captions that differ from `content`, by platform (e.g. "youtube").
+    #[serde(default)]
+    pub captions: std::collections::BTreeMap<String, String>,
     #[serde(default)]
     pub options: PlatformOptions,
+}
+
+impl NewPost {
+    /// The caption for one platform: its own if it has one, otherwise the shared one.
+    pub fn caption_for(&self, identifier: &str) -> &str {
+        self.captions.get(identifier).map(String::as_str).unwrap_or(&self.content)
+    }
 }
 
 /// Per-platform settings for short-form video. TikTok goes as an inbox draft
@@ -313,10 +325,11 @@ pub fn build_create_body(new_post: &NewPost, integrations: &[Integration]) -> Va
     let posts: Vec<Value> = integrations
         .iter()
         .map(|i| {
+            let content = new_post.caption_for(&i.identifier);
             json!({
                 "integration": { "id": i.id },
-                "value": [{ "content": new_post.content, "image": media }],
-                "settings": platform_settings(&i.identifier, new_post.title.as_deref(), &new_post.content, &new_post.options),
+                "value": [{ "content": content, "image": media }],
+                "settings": platform_settings(&i.identifier, new_post.title.as_deref(), content, &new_post.options),
             })
         })
         .collect();
@@ -329,15 +342,24 @@ pub fn build_create_body(new_post: &NewPost, integrations: &[Integration]) -> Va
     })
 }
 
-/// Body for re-sending a failed post: same account, caption, media and
-/// settings, published now or at `when`.
-pub fn build_retry_body(post: &Post, account: &Integration, when: Option<DateTime<Utc>>) -> Value {
+/// A post's platform settings as stored in Postiz (sent as an object or as JSON
+/// text), on top of the defaults.
+pub fn settings_of(post: &Post, account: &Integration) -> Value {
     let mut settings = default_settings(&account.identifier, None, &post.content);
-    if let (Value::Object(base), Value::Object(stored)) = (&mut settings, &post.settings) {
-        for (k, v) in stored {
-            base.insert(k.clone(), v.clone());
-        }
+    let stored = match &post.settings {
+        Value::String(s) => serde_json::from_str(s).unwrap_or(Value::Null),
+        other => other.clone(),
+    };
+    if let (Value::Object(base), Value::Object(stored)) = (&mut settings, stored) {
+        base.extend(stored);
     }
+    settings
+}
+
+/// Body for re-sending a failed post: same account, caption and settings, with
+/// `media`, published now or at `when`.
+pub fn build_retry_body(post: &Post, account: &Integration, media: &[Media], when: Option<DateTime<Utc>>) -> Value {
+    let settings = settings_of(post, account);
     let (kind, date) = match when {
         Some(d) => ("schedule", d),
         None => ("now", Utc::now()),
@@ -349,7 +371,7 @@ pub fn build_retry_body(post: &Post, account: &Integration, when: Option<DateTim
         "tags": [],
         "posts": [{
             "integration": { "id": account.id },
-            "value": [{ "content": post.content, "image": post.media() }],
+            "value": [{ "content": post.content, "image": media }],
             "settings": settings,
         }],
     })
@@ -370,6 +392,34 @@ static LIMITED_UNTIL: std::sync::Mutex<Option<(String, i64)>> = std::sync::Mutex
 
 fn now_unix() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+}
+
+const UPLOAD_TIMEOUT: Duration = Duration::from_secs(45 * 60);
+/// Cloudflare refuses requests over 100 MB on our plan, whatever Postiz allows.
+/// A little is kept back for the rest of the request.
+pub const TUNNEL_LIMIT: u64 = 99_000_000;
+
+/// Is this address on this computer, so nothing sits in between?
+pub fn is_local(server: &str) -> bool {
+    ["http://localhost", "http://127.0.0.1"]
+        .iter()
+        .any(|p| server.strip_prefix(p).is_some_and(|rest| rest.is_empty() || rest.starts_with([':', '/'])))
+}
+
+/// Where to upload a file of `size` bytes: the group's Postiz, or for a big
+/// file the Postiz running on this very computer, if an address for it is set.
+pub fn upload_server<'a>(server: &'a str, local: Option<&'a str>, size: u64) -> Result<&'a str, String> {
+    if size <= TUNNEL_LIMIT || is_local(server) {
+        return Ok(server);
+    }
+    match local.map(str::trim).filter(|l| !l.is_empty()) {
+        Some(l) if is_local(l) => Ok(l),
+        Some(_) => Err("The big uploads address in Settings must start with http://localhost or http://127.0.0.1".into()),
+        None => Err(format!(
+            "This file is {} MB. Files over 99 MB can't go through the internet link to Postiz. Export it smaller (a lower bitrate), or upload it from the computer Postiz runs on, with its address filled in under Settings → Groups → Advanced.",
+            size.div_ceil(1_000_000)
+        )),
+    }
 }
 
 pub struct PostizClient {
@@ -415,6 +465,7 @@ impl PostizClient {
                 .map_err(|e| PostizError::Decode(e.to_string())),
             401 => Err(PostizError::Unauthorized),
             429 => Err(PostizError::RateLimited),
+            413 => Err(PostizError::Api { status, body: "that file is too big to send".into() }),
             _ => Err(PostizError::Api { status, body: body.chars().take(500).collect() }),
         }
     }
@@ -462,10 +513,12 @@ impl PostizClient {
     }
 
     /// POST /upload (multipart). Returns the media id + public path for posts.
-    pub async fn upload(&self, file_name: &str, bytes: Vec<u8>) -> Result<Media, PostizError> {
-        let part = reqwest::multipart::Part::bytes(bytes).file_name(file_name.to_string());
+    /// The file is streamed from disk, and gets far longer than other calls: a
+    /// video on a slow connection takes minutes.
+    pub async fn upload(&self, path: &std::path::Path) -> Result<Media, PostizError> {
+        let part = reqwest::multipart::Part::file(path).await.map_err(|e| PostizError::File(e.to_string()))?;
         let form = reqwest::multipart::Form::new().part("file", part);
-        let req = self.http.post(format!("{}/upload", self.base)).multipart(form);
+        let req = self.http.post(format!("{}/upload", self.base)).timeout(UPLOAD_TIMEOUT).multipart(form);
         Self::parse(self.send(req).await?)
     }
 
@@ -557,6 +610,7 @@ mod tests {
             date: "2026-12-14T10:00:00Z".parse().unwrap(),
             media: vec![Media { id: "m1".into(), path: "https://media.weirdose.com/x.mp4".into(), thumbnail_timestamp: None }],
             title: None,
+            captions: Default::default(),
             options: PlatformOptions::default(),
         };
         let body = build_create_body(&np, &[integ("a", "instagram"), integ("b", "facebook")]);
@@ -597,7 +651,7 @@ mod tests {
         let np = NewPost {
             integration_ids: vec!["a".into()], content: "c".into(), mode: "draft".into(),
             date: Utc::now(), media: vec![Media { id: "m".into(), path: "p".into(), thumbnail_timestamp: None }],
-            title: None, options: o,
+            title: None, captions: Default::default(), options: o,
         };
         let body = build_create_body(&np, &[integ("a", "instagram")]);
         assert_eq!(body["posts"][0]["value"][0]["image"][0]["thumbnailTimestamp"], 2500);
@@ -634,13 +688,53 @@ mod tests {
             "settings": { "__type": "youtube", "title": "Kept", "type": "private" },
             "image": "[{\"id\":\"m1\",\"path\":\"https://m/v.mp4\"}]"
         })).unwrap();
-        let body = build_retry_body(&post, &integ("a", "youtube"), None);
+        let body = build_retry_body(&post, &integ("a", "youtube"), &post.media(), None);
         assert_eq!(body["type"], "now");
         let p = &body["posts"][0];
         assert_eq!(p["settings"]["title"], "Kept");
         assert_eq!(p["settings"]["type"], "private");
         assert_eq!(p["settings"]["selfDeclaredMadeForKids"], "no");
         assert_eq!(p["value"][0]["image"][0]["id"], "m1");
+    }
+
+    #[test]
+    fn each_platform_can_have_its_own_caption() {
+        let np = NewPost {
+            integration_ids: vec![], content: "Shared".into(), mode: "schedule".into(), date: Utc::now(), media: vec![], title: None,
+            captions: [("youtube".to_string(), "For YouTube".to_string())].into(),
+            options: PlatformOptions::default(),
+        };
+        let b = build_create_body(&np, &[integ("a", "instagram"), integ("b", "youtube")]);
+        assert_eq!(b["posts"][0]["value"][0]["content"], "Shared");
+        assert_eq!(b["posts"][1]["value"][0]["content"], "For YouTube");
+        assert_eq!(b["posts"][1]["settings"]["title"], "For YouTube");
+    }
+
+    #[test]
+    fn big_files_only_go_to_a_postiz_on_this_computer() {
+        let web = "https://postiz.weirdose.com";
+        assert_eq!(upload_server(web, None, 50_000_000).unwrap(), web);
+        assert!(upload_server(web, None, 200_000_000).unwrap_err().contains("200 MB"));
+        assert_eq!(upload_server(web, Some("http://localhost:4007"), 200_000_000).unwrap(), "http://localhost:4007");
+        assert_eq!(upload_server(web, Some("http://localhost:4007"), 5).unwrap(), web);
+        assert!(upload_server(web, Some("http://localhost.evil.com"), 200_000_000).is_err(), "the key never goes elsewhere");
+        assert_eq!(upload_server("http://localhost:4007", None, 200_000_000).unwrap(), "http://localhost:4007");
+    }
+
+    #[tokio::test]
+    async fn uploads_a_file_from_disk() {
+        let mut server = mockito::Server::new_async().await;
+        let m = server
+            .mock("POST", "/api/public/v1/upload")
+            .match_body(mockito::Matcher::Regex("filename=\"clip.mp4\"[\\s\\S]*VIDEO".into()))
+            .with_body(r#"{"id":"m","path":"https://m/clip.mp4"}"#)
+            .create_async()
+            .await;
+        let dir = tempfile::tempdir().unwrap();
+        let f = dir.path().join("clip.mp4");
+        std::fs::write(&f, "VIDEO").unwrap();
+        assert_eq!(PostizClient::new(&server.url(), "k").upload(&f).await.unwrap().id, "m");
+        m.assert_async().await;
     }
 
     #[tokio::test]

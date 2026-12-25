@@ -1,11 +1,11 @@
 //! Desktop notifications: To-Dos due today or overdue (P5 `reminders`) and
 //! accounts whose sign-in runs out soon (requirement 11: 7 days before and on
-//! the day). Each reminder is shown at most once a day, and the list of what was
+//! the day), and posts that failed to go out. Each reminder is shown at most once a day, and the list of what was
 //! shown is kept per group so groups never mix.
 
 use crate::groups::{Group, GroupStore};
 use crate::planner::Todo;
-use crate::postiz::Integration;
+use crate::postiz::{Integration, Post};
 use crate::reauth;
 use crate::team::Team;
 use chrono::{DateTime, Local, NaiveDate, Utc};
@@ -23,7 +23,7 @@ pub struct Reminder {
 }
 
 /// Is this To-Do for the person using this computer? Unassigned ones are for everyone.
-fn for_me(todo: &Todo, me: Option<&str>, team: &Team) -> bool {
+pub fn for_me(todo: &Todo, me: Option<&str>, team: &Team) -> bool {
     match (todo.assignee.as_deref().map(str::trim).filter(|a| !a.is_empty()), me) {
         (Some(a), Some(me)) => a.eq_ignore_ascii_case(me.trim()) || team.person(a).is_some_and(|p| p.is(me)),
         _ => true,
@@ -31,7 +31,11 @@ fn for_me(todo: &Todo, me: Option<&str>, team: &Team) -> bool {
 }
 
 pub fn todo_reminders(group: &Group, todos: &[Todo], team: &Team, today: NaiveDate) -> Vec<Reminder> {
-    let me = group.calendar_user.as_deref();
+    todo_reminders_for(&group.name, group.calendar_user.as_deref(), todos, team, today)
+}
+
+/// The same for anyone in the team (`me`: their id, name or login; None for every To-Do).
+pub fn todo_reminders_for(group_name: &str, me: Option<&str>, todos: &[Todo], team: &Team, today: NaiveDate) -> Vec<Reminder> {
     let mut due_today = vec![];
     let mut overdue = vec![];
     for t in todos.iter().filter(|t| !t.done && for_me(t, me, team)) {
@@ -53,14 +57,14 @@ pub fn todo_reminders(group: &Group, todos: &[Todo], team: &Team, today: NaiveDa
     if !due_today.is_empty() {
         out.push(Reminder {
             key: format!("todo-today:{today}"),
-            title: format!("{}: {} To-Do{} due today", group.name, due_today.len(), if due_today.len() == 1 { "" } else { "s" }),
+            title: format!("{}: {} To-Do{} due today", group_name, due_today.len(), if due_today.len() == 1 { "" } else { "s" }),
             body: list(&due_today),
         });
     }
     if !overdue.is_empty() {
         out.push(Reminder {
             key: format!("todo-overdue:{today}"),
-            title: format!("{}: {} overdue To-Do{}", group.name, overdue.len(), if overdue.len() == 1 { "" } else { "s" }),
+            title: format!("{}: {} overdue To-Do{}", group_name, overdue.len(), if overdue.len() == 1 { "" } else { "s" }),
             body: list(&overdue),
         });
     }
@@ -90,6 +94,40 @@ pub fn reauth_reminders(group: &Group, accounts: &[Integration], seen: &BTreeMap
         .collect()
 }
 
+fn platform_label(id: Option<&str>) -> &str {
+    match id {
+        Some("instagram" | "instagram-standalone") => "Instagram",
+        Some("facebook") => "Facebook",
+        Some("tiktok") => "TikTok",
+        Some("youtube") => "YouTube",
+        Some(other) => other,
+        None => "a platform",
+    }
+}
+
+/// How far back a failed post is still worth an alert.
+pub const FAILED_DAYS: i64 = 2;
+
+/// Posts that failed in the last couple of days and haven't been sent again.
+pub fn failed_reminders(group_name: &str, posts: &[Post], retried: &[String], now: DateTime<Utc>) -> Vec<Reminder> {
+    posts
+        .iter()
+        .filter(|p| p.state == "ERROR" && !retried.contains(&p.id))
+        .filter_map(|p| {
+            let at = p.publish_date.parse::<DateTime<Utc>>().ok()?;
+            if at > now || at < now - chrono::Duration::days(FAILED_DAYS) {
+                return None;
+            }
+            let text: String = crate::feed::plain(&p.content).chars().take(80).collect();
+            Some(Reminder {
+                key: format!("failed:{}:{}", p.id, at.date_naive()),
+                title: format!("{group_name}: a {} post failed", platform_label(p.integration.provider_identifier.as_deref())),
+                body: if text.trim().is_empty() { "Open the Schedule to see why and send it again.".into() } else { text },
+            })
+        })
+        .collect()
+}
+
 /// Works out what to show for one group and drops anything already shown.
 fn pending(store: &GroupStore, group: &Group, now: DateTime<Utc>) -> Vec<Reminder> {
     let todos: Vec<Todo> = store.read_cache(&group.id, "todos.json").unwrap_or_default();
@@ -99,6 +137,9 @@ fn pending(store: &GroupStore, group: &Group, now: DateTime<Utc>) -> Vec<Reminde
     let team: Team = store.read_cache(&group.id, crate::team::TEAM).unwrap_or_default();
     let mut all = todo_reminders(group, &todos, &team, now.with_timezone(&Local).date_naive());
     all.extend(reauth_reminders(group, &accounts, &seen, now));
+    let posts: Vec<Post> = store.read_cache(&group.id, "posts.json").unwrap_or_default();
+    let retried: Vec<String> = store.read_cache(&group.id, crate::commands::RETRIED).unwrap_or_default();
+    all.extend(failed_reminders(&group.name, &posts, &retried, now));
     all.into_iter().filter(|r| !shown.contains(&r.key)).collect()
 }
 
@@ -111,7 +152,11 @@ fn mark_shown(store: &GroupStore, group: &Group, keys: &[String], now: DateTime<
     let _ = store.write_cache(&group.id, SHOWN, &shown);
 }
 
-/// Checks a minute after launch and then every 30 minutes.
+/// How often to look for failed posts and due To-Dos.
+const EVERY_MINUTES: u64 = 10;
+
+/// Checks a minute after launch and then every few minutes, and sends the same
+/// news to phones that asked for it (push.rs).
 pub fn start(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(std::time::Duration::from_secs(60)).await;
@@ -119,6 +164,8 @@ pub fn start(app: AppHandle) {
             let state = app.state::<crate::commands::AppState>();
             let now = Utc::now();
             for g in state.store.list() {
+                // Ask Postiz how recent posts went, so a failure shows without anyone opening the Schedule.
+                let _ = crate::commands::fetch_posts(&state, &g.id, now - chrono::Duration::days(FAILED_DAYS), now).await;
                 let due = pending(&state.store, &g, now);
                 if due.is_empty() {
                     continue;
@@ -128,7 +175,10 @@ pub fn start(app: AppHandle) {
                 }
                 mark_shown(&state.store, &g, &due.iter().map(|r| r.key.clone()).collect::<Vec<_>>(), now);
             }
-            tokio::time::sleep(std::time::Duration::from_secs(30 * 60)).await;
+            if let Err(e) = crate::push::run(&state, now).await {
+                eprintln!("phone notifications: {e}");
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(EVERY_MINUTES * 60)).await;
         }
     });
 }
@@ -191,6 +241,29 @@ mod tests {
         let r = todo_reminders(&group(Some("JemW")), &jems, &team, today);
         assert_eq!(r.len(), 1);
         assert_eq!(r[0].body, "Jem's edit");
+    }
+
+    #[test]
+    fn failed_posts_alert_once_and_not_after_a_retry() {
+        let now: DateTime<Utc> = "2026-12-22T12:00:00Z".parse().unwrap();
+        let p = |id: &str, state: &str, at: &str| -> Post {
+            serde_json::from_value(serde_json::json!({
+                "id": id, "content": "<p>Tiahana &amp; friends</p>", "publishDate": at, "state": state,
+                "integration": { "id": "a", "providerIdentifier": "tiktok" }
+            }))
+            .unwrap()
+        };
+        let posts = vec![
+            p("bad", "ERROR", "2026-12-22T10:00:00.000Z"),
+            p("resent", "ERROR", "2026-12-22T10:00:00.000Z"),
+            p("old", "ERROR", "2026-12-10T10:00:00.000Z"),
+            p("fine", "PUBLISHED", "2026-12-22T10:00:00.000Z"),
+        ];
+        let r = failed_reminders("Weirdose", &posts, &["resent".into()], now);
+        assert_eq!(r.len(), 1);
+        assert_eq!(r[0].key, "failed:bad:2026-12-22");
+        assert_eq!(r[0].title, "Weirdose: a TikTok post failed");
+        assert_eq!(r[0].body, "Tiahana & friends");
     }
 
     #[test]

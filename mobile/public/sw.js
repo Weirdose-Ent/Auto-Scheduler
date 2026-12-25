@@ -7,7 +7,7 @@ self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 
 self.addEventListener("fetch", (e) => {
   const req = e.request;
-  if (req.method !== "GET" || new URL(req.url).origin !== location.origin) return;
+  if (req.method !== "GET" || new URL(req.url).origin !== location.origin || new URL(req.url).pathname.startsWith("/push/")) return;
   e.respondWith(
     fetch(req)
       .then((res) => {
@@ -21,5 +21,35 @@ self.addEventListener("fetch", (e) => {
         return res;
       })
       .catch(() => caches.match(req).then((hit) => hit || Response.error())),
+  );
+});
+
+// Notifications sent by the desktop app (src-tauri/src/push.rs).
+self.addEventListener("push", (e) => {
+  let m = {};
+  try {
+    m = e.data.json();
+  } catch {
+    // Phones insist on showing something for every push.
+  }
+  e.waitUntil(
+    self.registration.showNotification(m.title || "Daily Dose", {
+      body: m.body || "There's something new. Open Daily Dose to see it.",
+      icon: "icon-192.png",
+      data: { url: typeof m.url === "string" && m.url.startsWith("#/") ? m.url : "#/" },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const url = new URL(e.notification.data?.url || "#/", self.registration.scope).href;
+  e.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (open) => {
+      const page = open[0];
+      if (!page) return self.clients.openWindow(url);
+      await page.focus();
+      page.postMessage({ open: new URL(url).hash });
+    }),
   );
 });

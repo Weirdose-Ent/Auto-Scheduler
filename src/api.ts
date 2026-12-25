@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { localServer } from "./lib/newPost";
 
 export type Group = {
   id: string;
@@ -48,7 +49,12 @@ export type Post = {
   state: PostState;
   error?: string | null;
   integration: { id: string; providerIdentifier?: string; name?: string; picture?: string };
+  /** Platform settings as stored in Postiz: an object, or the same as JSON text. */
+  settings?: Record<string, unknown> | string | null;
 };
+
+/** What Edit post can change. The rest of the post stays as it was. */
+export type PostEdit = { content: string; mode: "schedule" | "draft"; date: string; media: Media[]; title?: string };
 
 export type Media = { id: string; path: string; thumbnailTimestamp?: number };
 
@@ -87,6 +93,8 @@ export type NewPost = {
   date: string;
   media: Media[];
   title?: string;
+  /** Captions that differ from `content`, by platform id. */
+  captions?: Record<string, string>;
   options?: PlatformOptions;
 };
 
@@ -236,9 +244,12 @@ export const api = {
   linkPost: (groupId: string, kind: "todo" | "timeline", itemId: string, postId: string, postAt: string) =>
     invoke<void>("link_post", { groupId, kind, itemId, postId, postAt }),
   deletePost: (groupId: string, postId: string) => invoke<void>("delete_post", { groupId, postId }),
+  editPost: (groupId: string, postId: string, edit: PostEdit) => invoke<CreatedPost>("edit_post", { groupId, postId, edit }),
+  /** What's attached to a post; null when this computer doesn't know (Postiz doesn't say). */
+  postMedia: (groupId: string, postId: string) => invoke<Media[] | null>("post_media", { groupId, postId }),
   exportPhoneSite: (outDir: string) =>
     invoke<{ groups: number; offline: string[] }>("export_phone_site", { outDir }),
-  uploadMedia: (groupId: string, path: string) => invoke<Media>("upload_media", { groupId, path }),
+  uploadMedia: (groupId: string, path: string) => invoke<Media>("upload_media", { groupId, path, localServer: localServer() || null }),
   retryPost: (groupId: string, postId: string, when?: Date) =>
     invoke<unknown>("retry_post", { groupId, postId, when: when?.toISOString() ?? null }),
   retriedPosts: (groupId: string) => invoke<string[]>("retried_posts", { groupId }),

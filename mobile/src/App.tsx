@@ -5,6 +5,7 @@ import ScheduleView from "./views/ScheduleView";
 import TodoView from "./views/TodoView";
 import TimelineView from "./views/TimelineView";
 import AnalyticsView from "./views/AnalyticsView";
+import Notifications from "./views/Notifications";
 import ResearchView from "./views/ResearchView";
 import AddToHome from "./views/AddToHome";
 
@@ -76,6 +77,7 @@ function GroupView({ groupId, tab }: { groupId: string; tab: Tab }) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [nonce, setNonce] = useState(0);
+  const [showBell, setShowBell] = useState(false);
 
   async function refresh() {
     setLoading(true);
@@ -108,11 +110,20 @@ function GroupView({ groupId, tab }: { groupId: string; tab: Tab }) {
           <a href="#/" className="group-name" aria-label="Switch group">
             {snap?.group.name ?? (groupId === "demo" ? "Demo" : "Daily Dose")}
           </a>
-          <button className="icon-btn" onClick={refresh} disabled={loading} aria-label="Reload">
-            <svg viewBox="0 0 24 24" className={loading ? "spin" : ""}>
-              <path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4" />
-            </svg>
-          </button>
+          <div className="top-actions">
+            {groupId !== "demo" && (
+              <button className="icon-btn" onClick={() => setShowBell(!showBell)} aria-label="Notifications" aria-expanded={showBell}>
+                <svg viewBox="0 0 24 24">
+                  <path d="M6 10a6 6 0 0 1 12 0c0 5 2 6 2 7H4c0-1 2-2 2-7M10 20.5a2.2 2.2 0 0 0 4 0" />
+                </svg>
+              </button>
+            )}
+            <button className="icon-btn" onClick={refresh} disabled={loading} aria-label="Reload">
+              <svg viewBox="0 0 24 24" className={loading ? "spin" : ""}>
+                <path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4" />
+              </svg>
+            </button>
+          </div>
         </div>
         {snap && (
           <div className={stale || !snap.scheduleFresh ? "updated warn" : "updated"}>
@@ -123,6 +134,7 @@ function GroupView({ groupId, tab }: { groupId: string; tab: Tab }) {
       </header>
 
       <main className="page">
+        {showBell && <Notifications onClose={() => setShowBell(false)} />}
         {error && !snap && <div className="card error">{error}</div>}
         {error && snap && <div className="banner">Couldn't reload, showing the copy you already had.</div>}
         {!snap && !error && <p className="muted">Loading…</p>}

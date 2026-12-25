@@ -220,6 +220,15 @@ pub fn save_team(state: State<AppState>, group_id: String, team: Team) -> Result
     Ok(team)
 }
 
+/// Keeps a post's project when an edit or retry gives it a new id.
+pub fn move_post_project(store: &GroupStore, group_id: &str, from: &str, to: &str) -> Result<(), String> {
+    let mut team = read(store, group_id);
+    let Some(project) = team.post_projects.remove(from) else { return Ok(()) };
+    team.post_projects.insert(to.to_string(), project);
+    team.updated_at = Some(Utc::now());
+    write(store, group_id, &team)
+}
+
 /// Puts a post in a project (or takes it out with None).
 #[tauri::command(async)]
 pub fn set_post_project(state: State<AppState>, group_id: String, post_ids: Vec<String>, project_id: Option<String>) -> Result<Team, String> {

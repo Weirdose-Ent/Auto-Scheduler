@@ -1,12 +1,16 @@
 //! Tauri commands the UI calls. Every data command takes exactly one group id.
 
 use crate::groups::{self, Group, GroupStore};
-use crate::postiz::{build_create_body, build_retry_body, CreatedPost, Integration, Media, NewPost, Post, PostizClient};
+use crate::edit;
+use crate::postiz::{build_create_body, build_retry_body, upload_server, CreatedPost, Integration, Media, NewPost, Post, PostizClient};
 use crate::snapshot;
 use serde_json::Value;
 use chrono::{DateTime, Duration, Utc};
 use serde::Serialize;
 use tauri::State;
+
+/// Failed posts already sent again from this computer.
+pub(crate) const RETRIED: &str = "retried.json";
 
 pub struct AppState {
     pub store: GroupStore,
@@ -168,25 +172,26 @@ pub async fn list_posts(
         state.store.get(&group_id)?;
         return Ok(Cached { data: cached_posts_in(&state, &group_id, start, end), offline: false, error: None });
     }
-    let (group, client) = client_for(&state, &group_id)?;
-    let fetched = async {
-        let accounts = group_accounts(&state, &group, &client).await?;
-        let posts = client.posts(start, end, group.customer_id.as_deref()).await.map_err(|e| e.to_string())?;
-        Ok::<_, String>(groups::posts_for_group(posts, &accounts))
-    }
-    .await;
-    match fetched {
-        Ok(posts) => {
-            // Merge into the saved copy (it holds every week looked at), replacing this range.
-            let mut saved: Vec<Post> = state.store.read_cache(&group_id, "posts.json").unwrap_or_default();
-            saved.retain(|p| !in_range(p, start, end) && !posts.iter().any(|n| n.id == p.id));
-            saved.extend(posts.iter().cloned());
-            state.store.write_cache(&group_id, "posts.json", &saved)?;
-            crate::planner::tick_published_in_store(&state.store, &group_id, &posts);
-            Ok(Cached { data: posts, offline: false, error: None })
-        }
+    client_for(&state, &group_id)?;
+    match fetch_posts(&state, &group_id, start, end).await {
+        Ok(posts) => Ok(Cached { data: posts, offline: false, error: None }),
         Err(e) => Ok(Cached { data: cached_posts_in(&state, &group_id, start, end), offline: true, error: Some(e) }),
     }
+}
+
+/// Asks Postiz for the group's posts in a range and updates the saved copy.
+pub async fn fetch_posts(state: &AppState, group_id: &str, start: DateTime<Utc>, end: DateTime<Utc>) -> Result<Vec<Post>, String> {
+    let (group, client) = client_for(state, group_id)?;
+    let accounts = group_accounts(state, &group, &client).await?;
+    let posts = client.posts(start, end, group.customer_id.as_deref()).await.map_err(|e| e.to_string())?;
+    let posts = groups::posts_for_group(posts, &accounts);
+    // Merge into the saved copy (it holds every week looked at), replacing this range.
+    let mut saved: Vec<Post> = state.store.read_cache(group_id, "posts.json").unwrap_or_default();
+    saved.retain(|p| !in_range(p, start, end) && !posts.iter().any(|n| n.id == p.id));
+    saved.extend(posts.iter().cloned());
+    state.store.write_cache(group_id, "posts.json", &saved)?;
+    crate::planner::tick_published_in_store(&state.store, group_id, &posts);
+    Ok(posts)
 }
 
 fn in_range(p: &Post, start: DateTime<Utc>, end: DateTime<Utc>) -> bool {
@@ -201,17 +206,22 @@ fn cached_posts_in(state: &AppState, group_id: &str, start: DateTime<Utc>, end: 
 #[tauri::command]
 pub async fn create_post(state: State<'_, AppState>, group_id: String, post: NewPost) -> Result<Vec<CreatedPost>, String> {
     let (group, client) = client_for(&state, &group_id)?;
-    if post.content.trim().is_empty() && post.media.is_empty() {
-        return Err("Add a caption or a video".into());
-    }
     post.options.validate()?;
     if post.mode == "schedule" && post.date < Utc::now() {
         return Err("That time is in the past".into());
     }
     let accounts = group_accounts(&state, &group, &client).await?;
     let targets = groups::owned_integrations(&post.integration_ids, &accounts)?;
+    if post.media.is_empty() && targets.iter().any(|t| post.caption_for(&t.identifier).trim().is_empty()) {
+        return Err("Add a caption or a video".into());
+    }
     let body = build_create_body(&post, &targets);
-    client.create_post(&body).await.map_err(|e| e.to_string())
+    let created = client.create_post(&body).await.map_err(|e| e.to_string())?;
+    // Postiz doesn't hand the video back later, so keep it (with its cover) for Edit and Retry.
+    let media: Vec<Media> = serde_json::from_value(body["posts"][0]["value"][0]["image"].clone()).unwrap_or_default();
+    let ids: Vec<String> = created.iter().map(|c| c.post_id.clone()).collect();
+    edit::remember(&state.store, &group_id, &ids, &media, None);
+    Ok(created)
 }
 
 #[tauri::command]
@@ -219,19 +229,65 @@ pub async fn delete_post(state: State<'_, AppState>, group_id: String, post_id: 
     let (_, client) = client_for(&state, &group_id)?;
     // Only delete a post we can see inside this group.
     cached_post(&state, &group_id, &post_id)?;
-    client.delete_post(&post_id).await.map_err(|e| e.to_string())
+    client.delete_post(&post_id).await.map_err(|e| e.to_string())?;
+    let mut saved: Vec<Post> = state.store.read_cache(&group_id, "posts.json").unwrap_or_default();
+    saved.retain(|p| p.id != post_id);
+    state.store.write_cache(&group_id, "posts.json", &saved)?;
+    // Its To-Do can be scheduled again, unless another post made with it is still going out.
+    let other = edit::sibling(&state.store, &group_id, &post_id, &saved);
+    edit::relink(&state.store, &group_id, &post_id, other.as_ref().map(|(id, at)| (id.as_str(), at.as_str())))
+}
+
+/// The video attached to a post, or null when this computer doesn't know.
+#[tauri::command(async)]
+pub fn post_media(state: State<AppState>, group_id: String, post_id: String) -> Result<Option<Vec<Media>>, String> {
+    let post = cached_post(&state, &group_id, &post_id)?;
+    Ok(edit::media_for(&state.store, &group_id, &post))
+}
+
+/// Changes a scheduled, draft or failed post. The new copy goes in first, so a
+/// failure on the way never loses the post.
+#[tauri::command]
+pub async fn edit_post(state: State<'_, AppState>, group_id: String, post_id: String, edit: edit::PostEdit) -> Result<CreatedPost, String> {
+    let (group, client) = client_for(&state, &group_id)?;
+    let post = cached_post(&state, &group_id, &post_id)?;
+    if let Some(why) = edit::refusal(&post, &edit, Utc::now()) {
+        return Err(why.into());
+    }
+    let accounts = group_accounts(&state, &group, &client).await?;
+    let account = groups::owned_integrations(&[post.integration.id.clone()], &accounts)?.remove(0);
+    let created = client.create_post(&edit::build_edit_body(&post, &account, &edit)).await.map_err(|e| e.to_string())?;
+    let new = created.into_iter().next().ok_or("Postiz didn't confirm the change, so check the Schedule")?;
+    if post.state == "ERROR" {
+        // The failed post stays so its error is still there to read.
+        mark_retried(&state, &group_id, &post_id)?;
+    } else if let Err(e) = client.delete_post(&post_id).await {
+        return Err(match client.delete_post(&new.post_id).await {
+            Ok(()) => format!("The post wasn't changed. {e}"),
+            Err(_) => format!("Both the old and the new version are now in the schedule. Refresh and delete the one you don't want. {e}"),
+        });
+    }
+    let batch = edit::batch_of(&state.store, &group_id, &post_id);
+    edit::remember(&state.store, &group_id, std::slice::from_ref(&new.post_id), &edit.media, batch);
+    let at = edit.date.to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+    edit::relink(&state.store, &group_id, &post_id, Some((&new.post_id, &at)))?;
+    crate::team::move_post_project(&state.store, &group_id, &post_id, &new.post_id)?;
+    Ok(new)
+}
+
+fn mark_retried(state: &AppState, group_id: &str, post_id: &str) -> Result<(), String> {
+    let mut retried: Vec<String> = state.store.read_cache(group_id, RETRIED).unwrap_or_default();
+    retried.push(post_id.to_string());
+    state.store.write_cache(group_id, RETRIED, &retried)
 }
 
 #[tauri::command]
-pub async fn upload_media(state: State<'_, AppState>, group_id: String, path: String) -> Result<Media, String> {
-    let (_, client) = client_for(&state, &group_id)?;
-    let file_name = std::path::Path::new(&path)
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("upload")
-        .to_string();
-    let bytes = tokio::fs::read(&path).await.map_err(|e| format!("Can't read the file: {e}"))?;
-    client.upload(&file_name, bytes).await.map_err(|e| e.to_string())
+pub async fn upload_media(state: State<'_, AppState>, group_id: String, path: String, local_server: Option<String>) -> Result<Media, String> {
+    let group = state.store.get(&group_id)?;
+    let size = tokio::fs::metadata(&path).await.map_err(|e| format!("Can't read the file: {e}"))?.len();
+    let server = upload_server(&group.server, local_server.as_deref(), size)?;
+    let client = PostizClient::new(server, &groups::get_api_key(&group_id)?);
+    client.upload(std::path::Path::new(&path)).await.map_err(|e| e.to_string())
 }
 
 #[derive(Serialize)]
@@ -335,19 +391,26 @@ pub async fn retry_post(
     }
     let accounts = group_accounts(&state, &group, &client).await?;
     let account = groups::owned_integrations(&[post.integration.id.clone()], &accounts)?.remove(0);
+    let media = edit::media_for(&state.store, &group_id, &post)
+        .ok_or("This computer doesn't have this post's video, so it can't be sent again as it was. Press Edit and choose the video.")?;
     let created = client
-        .create_post(&build_retry_body(&post, &account, when))
+        .create_post(&build_retry_body(&post, &account, &media, when))
         .await
         .map_err(|e| e.to_string())?;
-    let mut retried: Vec<String> = state.store.read_cache(&group_id, "retried.json").unwrap_or_default();
-    retried.push(post_id);
-    state.store.write_cache(&group_id, "retried.json", &retried)?;
+    mark_retried(&state, &group_id, &post_id)?;
+    if let Some(new) = created.first() {
+        let batch = edit::batch_of(&state.store, &group_id, &post_id);
+        edit::remember(&state.store, &group_id, std::slice::from_ref(&new.post_id), &media, batch);
+        let at = when.unwrap_or_else(Utc::now).to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+        edit::relink(&state.store, &group_id, &post_id, Some((&new.post_id, &at)))?;
+        crate::team::move_post_project(&state.store, &group_id, &post_id, &new.post_id)?;
+    }
     Ok(created)
 }
 
 #[tauri::command(async)]
 pub fn retried_posts(state: State<AppState>, group_id: String) -> Vec<String> {
-    state.store.read_cache(&group_id, "retried.json").unwrap_or_default()
+    state.store.read_cache(&group_id, RETRIED).unwrap_or_default()
 }
 
 fn check_days(days: u32) -> Result<u32, String> {
