@@ -49,6 +49,11 @@
       "../resolve/fonts/*.ttf": "resolve/fonts/",
       "../resolve/fonts/licenses/*": "resolve/fonts/licenses/"
     },
+    "windows": {
+      "nsis": {
+        "installerIcon": "icons/icon.ico"
+      }
+    },
     "macOS": {
       "minimumSystemVersion": "11.0"
     }
