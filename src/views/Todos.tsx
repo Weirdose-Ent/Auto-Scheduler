@@ -82,9 +82,7 @@ export default function Todos({
       <header className="view-head">
         <div>
           <h1>To-Do</h1>
-          <p className={sync.failed ? "muted warn-text" : "muted"}>
-            {group.name} · {sync.label}
-          </p>
+          <p className={sync.failed ? "muted warn-text" : "muted"}>{sync.label}</p>
         </div>
         <div className="row">
           <ProjectFilter groupId={group.id} onManage={() => onNavigate("settings:team")} />

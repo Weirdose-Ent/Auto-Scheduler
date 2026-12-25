@@ -153,10 +153,7 @@ export default function Schedule({
   return (
     <section className="schedule-view">
       <header className="view-head">
-        <div>
-          <h1>Schedule</h1>
-          <p className="muted">{group.name}</p>
-        </div>
+        <h1>Schedule</h1>
         <div className="row">
           <ProjectFilter groupId={group.id} onManage={() => onNavigate("settings:team")} />
           <button onClick={() => setWeekStart(new Date(weekStart.getTime() - 7 * DAY))}>‹</button>

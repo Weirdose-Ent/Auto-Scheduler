@@ -294,7 +294,6 @@ export default function CaptionStyleEditor({
 
           {isBlock && (
             <Section title="Rows" hint={textHint} open>
-              <small className="muted">Each row has its own font.</small>
               {lines.map((l, i) => (
                 <div className="ed-grid ed-row" key={i}>
                   <FontPicker fonts={fonts} spec={l} onChange={(s) => set({ lines: lines.map((x, j) => (j === i ? { ...x, font: s.font, weight: s.weight } : x)) })} />
@@ -433,7 +432,6 @@ export default function CaptionStyleEditor({
                 </>
               )}
             </div>
-            <small className="muted">Captions always stay clear of the TikTok, Reels, Shorts and Facebook buttons.</small>
           </Section>
         </div>
       </div>
