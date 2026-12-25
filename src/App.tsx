@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { applyShortcut, shortcutWanted } from "./lib/shortcut";
-import { api, Group, PostDraft } from "./api";
+import { api, Destination, Group, isBusy, PostDraft } from "./api";
 import Analytics from "./views/Analytics";
 import PolicyGate from "./views/PolicyGate";
 import ProfileMenu from "./views/ProfileMenu";
@@ -70,11 +70,46 @@ export default function App() {
 
   useEffect(() => {
     applyShortcut(shortcutWanted());
-    const un = listen<string>("navigate", (e) => navigate(e.payload));
+    // The tray menu or a clicked notification. If it had to open the window first, its
+    // request was made before this page could hear it, so ask once as well.
+    const go = async () => {
+      const d: Destination | null = await api.takeDestination();
+      if (!d) return;
+      if (d.groupId) setActiveId(d.groupId);
+      navigate(d.to);
+    };
+    const un = listen("navigate", go);
+    un.then(go);
     return () => {
       un.then((f) => f());
     };
   }, [navigate]);
+
+  // Closed to the tray for a while: let the window's memory go, unless something is unfinished.
+  // Whatever is typed is lost when a screen changes anyway, so only this screen's typing counts.
+  // Make shorts always counts: its results are only on screen.
+  const unfinished = useRef(false);
+  useEffect(() => {
+    unfinished.current = view === "shorts";
+  }, [view, activeId]);
+  useEffect(() => {
+    const note = () => (unfinished.current = true);
+    const kinds = ["input", "change", "drop"] as const;
+    // Our own dropdowns (Menu.tsx) don't send "change".
+    const pick = (e: MouseEvent) => {
+      if ((e.target as Element).closest?.("[role=option]")) note();
+    };
+    kinds.forEach((k) => document.addEventListener(k, note, true));
+    document.addEventListener("click", pick, true);
+    const un = listen<number>("may-rest", (e) => {
+      if (!unfinished.current && !isBusy()) api.restWindow(e.payload);
+    });
+    return () => {
+      kinds.forEach((k) => document.removeEventListener(k, note, true));
+      document.removeEventListener("click", pick, true);
+      un.then((f) => f());
+    };
+  }, []);
 
   /** "Schedule this" on a To-Do or Timeline item: open New post filled in from it. */
   const scheduleItem = useCallback((d: PostDraft) => {

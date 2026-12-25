@@ -174,6 +174,9 @@ pub fn save_todo(state: State<AppState>, group_id: String, todo: Todo) -> Result
     let todo = validate_todo(todo, &timeline)?;
     let mut list: Vec<Todo> = state.store.read_cache(&group_id, TODOS).unwrap_or_default();
     upsert(&mut list, todo.clone(), |t| &t.id);
+    if todo.done {
+        crate::reminders::ticked_here(&state.store, &group_id, &todo.id);
+    }
     state.store.write_cache(&group_id, TODOS, &list)?;
     Ok(todo)
 }

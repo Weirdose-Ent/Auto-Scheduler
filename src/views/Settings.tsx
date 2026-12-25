@@ -12,9 +12,10 @@ import { ShortsSetup } from "./Shorts";
 import HowItWorks from "./HowItWorks";
 import TeamSettings from "./TeamSettings";
 import CalendarLink from "./CalendarLink";
+import NotificationsSettings from "./NotificationsSettings";
 import PlatformAccess from "./PlatformAccess";
 
-export type SettingsArea = "groups" | "team" | "shorts" | "themes" | "help";
+export type SettingsArea = "groups" | "team" | "shorts" | "notifications" | "themes" | "help";
 
 function ThemesAccess() {
   const [autostart, setAutostart] = useState(false);
@@ -228,15 +229,16 @@ export default function Settings({
     <section>
       <TopBar title="Settings">
           <div className="segmented" role="tablist">
-            {(["groups", "team", "shorts", "themes", "help"] as const).map((a) => (
+            {(["groups", "team", "shorts", "notifications", "themes", "help"] as const).map((a) => (
               <button key={a} role="tab" aria-selected={area === a} className={area === a ? "on" : ""} onClick={() => setArea(a)}>
-                {a === "groups" ? "Groups" : a === "team" ? "Team & projects" : a === "shorts" ? "Shorts" : a === "themes" ? "Themes & accessibility" : "How it works"}
+                {a === "groups" ? "Groups" : a === "team" ? "Team & projects" : a === "shorts" ? "Shorts" : a === "notifications" ? "Notifications" : a === "themes" ? "Themes & accessibility" : "How it works"}
               </button>
             ))}
           </div>
       </TopBar>
 
       {area === "themes" && <ThemesAccess />}
+      {area === "notifications" && <NotificationsSettings />}
       {area === "help" && <HowItWorks group={groups.find((g) => g.id === activeId) ?? groups[0] ?? null} />}
       {area === "team" && <TeamSettings group={groups.find((g) => g.id === activeId) ?? groups[0] ?? null} />}
       {area === "shorts" && <ShortsSetup group={groups.find((g) => g.id === activeId) ?? groups[0] ?? null} />}

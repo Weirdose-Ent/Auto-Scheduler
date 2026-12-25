@@ -40,6 +40,7 @@ hkdf = "0.12"
 p256 = { version = "0.13", features = ["ecdh", "ecdsa"] }
 base64 = "0.22"
 rand = "0.8"
+tauri-plugin-single-instance = "2"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
