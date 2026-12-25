@@ -1,8 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, Group, isoDay, KIND_LABEL, platformName, Post, TimelineItem, TimelineKind, Todo, draftFromItem, draftFromTodo, PostDraft } from "../api";
+import { api, Group, isoDay, KIND_LABEL, Post, TimelineItem, TimelineKind, Todo, draftFromItem, draftFromTodo, PostDraft } from "../api";
 import ScheduleTag from "./ScheduleTag";
 import { usePlannerSync } from "../lib/usePlannerSync";
-import { colourVar, defaultProject, inProject, personFor, postProjectId, projectName, useProjectFilter, useTeam } from "../lib/team";
+import { friendlyDay, friendlyRange } from "../lib/dates";
+import { useKept } from "../lib/kept";
+import { deleteWithUndo, loadPlanner, usePlanner } from "../lib/planner";
+import { groupPosts, plainCaption } from "../lib/postGroups";
+import { Select } from "./Menu";
+import { PlatformIcon } from "./PlatformIcon";
+import TopBar, { Period } from "./TopBar";
+import { defaultProject, inProject, personFor, postProjectId, projectName, useProjectFilter, useTeam } from "../lib/team";
 import { PersonBadge, ProjectFilter, ProjectSelect } from "./TeamBits";
 import { Team } from "../api";
 
@@ -14,7 +21,9 @@ const addMonths = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth()
 type Row =
   | { type: "item"; item: TimelineItem }
   | { type: "todo"; todo: Todo }
-  | { type: "post"; post: Post };
+  | { type: "post"; posts: Post[] };
+
+const NO_POSTS: Post[] = [];
 
 export default function Timeline({
   group,
@@ -26,9 +35,9 @@ export default function Timeline({
   onSchedule: (d: PostDraft) => void;
 }) {
   const [month, setMonth] = useState(() => monthStart(new Date()));
-  const [items, setItems] = useState<TimelineItem[]>([]);
-  const [todos, setTodos] = useState<Todo[]>([]);
-  const [posts, setPosts] = useState<Post[]>([]);
+  const { timeline: items, todos, loaded } = usePlanner(group.id);
+  const [savedPosts, setPosts] = useKept<Post[]>(`${group.id}:month:${isoDay(month)}`);
+  const posts = savedPosts ?? NO_POSTS;
   const [postsNote, setPostsNote] = useState<string | null>(null);
   const [editing, setEditing] = useState<TimelineItem | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -43,9 +52,7 @@ export default function Timeline({
     const end = new Date(month.getFullYear(), month.getMonth() + 1, 1);
     api.listPosts(group.id, month, new Date(end.getTime() - 1), true).then((r) => setPosts(r.data)).catch(() => {});
     try {
-      const [items, todos] = await Promise.all([api.listTimeline(group.id), api.listTodos(group.id)]);
-      setItems(items);
-      setTodos(todos);
+      await loadPlanner(group.id);
     } catch (e) {
       setError(String(e));
     }
@@ -57,7 +64,7 @@ export default function Timeline({
       setPosts([]);
       setPostsNote("Scheduled posts can't be shown until a Postiz key is added for this group.");
     }
-  }, [group.id, month]);
+  }, [group.id, month, setPosts]);
 
   useEffect(() => {
     load();
@@ -76,9 +83,9 @@ export default function Timeline({
     mine.filter((i) => i.kind !== "campaign").forEach((item) => add(item.start, { type: "item", item }));
     mine.filter((i) => i.kind === "campaign").forEach((item) => add(item.start, { type: "item", item }));
     todos.filter((t) => t.due && !t.done && inProject(project, t.project)).forEach((todo) => add(todo.due!, { type: "todo", todo }));
-    posts
-      .filter((p) => inProject(project, postProjectId(team, p.id, [...todos, ...items])))
-      .forEach((post) => add(isoDay(new Date(post.publishDate)), { type: "post", post }));
+    groupPosts(
+      posts.filter((p) => inProject(project, postProjectId(team, p.id, [...todos, ...items]))).sort((a, b) => a.publishDate.localeCompare(b.publishDate)),
+    ).forEach((g) => add(isoDay(new Date(g[0].publishDate)), { type: "post", posts: g }));
     return [...map.entries()].sort(([a], [b]) => a.localeCompare(b));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items, todos, posts, first, last, project, team]);
@@ -95,12 +102,10 @@ export default function Timeline({
     }
   }
 
-  async function remove(i: TimelineItem) {
-    if (!confirm(`Delete "${i.title}"? Its To-Dos are kept.`)) return;
-    await api.deleteTimelineItem(group.id, i.id);
+  /** Its To-Dos are kept. */
+  function remove(i: TimelineItem) {
     setEditing(null);
-    load();
-    sync.syncSoon();
+    deleteWithUndo(group.id, "timeline", i);
   }
 
   const today = isoDay(new Date());
@@ -108,24 +113,26 @@ export default function Timeline({
 
   return (
     <section>
-      <header className="view-head">
-        <div>
-          <h1>Timeline</h1>
-          <p className={sync.failed ? "muted warn-text" : "muted"}>
-            {group.name} · {sync.label}
-          </p>
-        </div>
-        <div className="row">
-          <ProjectFilter groupId={group.id} onManage={() => onNavigate("settings:team")} />
-          <button onClick={() => setMonth(addMonths(month, -1))}>‹</button>
-          <button onClick={() => setMonth(monthStart(new Date()))}>This month</button>
-          <button onClick={() => setMonth(addMonths(month, 1))}>›</button>
-          <span className="range">{month.toLocaleDateString(undefined, { month: "long", year: "numeric" })}</span>
-          <button className="primary" onClick={() => setEditing(blank(today >= first && today <= last ? today : first, defaultProject(project)))}>
-            Add to Timeline
-          </button>
-        </div>
-      </header>
+      <TopBar
+        title="Timeline"
+        note={
+          <>
+            <Period
+              label={month.toLocaleDateString(undefined, { month: "long", year: "numeric" })}
+              onBack={() => setMonth(addMonths(month, -1))}
+              onForward={() => setMonth(addMonths(month, 1))}
+              now="This month"
+              onNow={month.getTime() === monthStart(new Date()).getTime() ? undefined : () => setMonth(monthStart(new Date()))}
+            />
+            <span className={sync.failed ? "view-note warn-text" : "view-note"}>{sync.label}</span>
+          </>
+        }
+      >
+        <ProjectFilter groupId={group.id} onManage={() => onNavigate("settings:team")} />
+        <button className="primary" onClick={() => setEditing(blank(today >= first && today <= last ? today : first, defaultProject(project)))}>
+          Add to Timeline
+        </button>
+      </TopBar>
 
       {error && <div className="banner error">{error}</div>}
       {postsNote && <div className="banner warn">{postsNote}</div>}
@@ -137,8 +144,7 @@ export default function Timeline({
             <button key={c.id} className="campaign" onClick={() => setEditing(c)}>
               <strong>{c.title}</strong>
               <span className="muted">
-                {c.start}
-                {c.end && c.end !== c.start ? ` → ${c.end}` : ""}
+                {friendlyRange(c.start, c.end)}
               </span>
               {todosFor(c.id).length > 0 && (
                 <span className="muted">
@@ -150,7 +156,7 @@ export default function Timeline({
         </div>
       )}
 
-      {days.length === 0 && (
+      {loaded && savedPosts && days.length === 0 && (
         <div className="empty">
           <h2>Nothing this month yet</h2>
           <p>Add campaigns, events and important dates. To-Dos with a due date and scheduled posts show up here too.</p>
@@ -161,7 +167,7 @@ export default function Timeline({
         {days.map(([day, rows]) => (
           <div key={day} className={day === today ? "agenda-day today" : "agenda-day"}>
             <div className="agenda-date">
-              {new Date(day + "T00:00:00").toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })}
+              {friendlyDay(day, today)}
             </div>
             <div className="agenda-rows">
               {rows.map((r, i) =>
@@ -178,7 +184,6 @@ export default function Timeline({
                   <div key={i} className="agenda-line">
                     <button
                       className="agenda-row kind-todo"
-                      style={{ ["--who" as string]: personFor(team, r.todo.assignee) ? colourVar(personFor(team, r.todo.assignee)!.color) : undefined }}
                       onClick={() => onNavigate("todo")}
                     >
                       <span className="chip">To-Do</span>
@@ -190,11 +195,17 @@ export default function Timeline({
                     )}
                   </div>
                 ) : (
-                  <button key={i} className={`agenda-row kind-post state-${r.post.state.toLowerCase()}`} onClick={() => onNavigate("schedule")}>
-                    <span className="chip">{platformName(r.post.integration.providerIdentifier)}</span>
-                    {new Date(r.post.publishDate).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })} ·{" "}
-                    {r.post.content.replace(/<[^>]+>/g, "").slice(0, 60) || "Post"}
-                  </button>
+                  <div key={i} className="agenda-line">
+                    <button className={`agenda-row kind-post${r.posts.some((p) => p.state === "ERROR") ? " state-error" : ""}`} onClick={() => onNavigate("schedule")}>
+                      <span className="time">{new Date(r.posts[0].publishDate).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}</span>
+                      <span className="ellipsis">{plainCaption(r.posts[0]) || "Post"}</span>
+                      <span className="platform-icons">
+                        {r.posts.map((p) => (
+                          <PlatformIcon key={p.id} id={p.integration.providerIdentifier} />
+                        ))}
+                      </span>
+                    </button>
+                  </div>
                 ),
               )}
             </div>
@@ -235,11 +246,11 @@ function ItemForm({
         </label>
         <label className="field">
           <span>Type</span>
-          <select value={i.kind} onChange={(e) => set({ kind: e.target.value as TimelineKind })}>
-            <option value="event">Event</option>
-            <option value="campaign">Campaign</option>
-            <option value="date">Important date</option>
-          </select>
+          <Select
+            value={i.kind}
+            onChange={(v) => set({ kind: v as TimelineKind })}
+            options={(["event", "campaign", "date"] as const).map((k) => ({ value: k, label: KIND_LABEL[k] }))}
+          />
         </label>
       </div>
       <div className="row">

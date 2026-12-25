@@ -1,3 +1,4 @@
+import { Select } from "./Menu";
 import { useEffect, useState } from "react";
 import { defaultProject, setTeam, useProjectFilter, useTeam } from "../lib/team";
 import { ProjectSelect } from "./TeamBits";
@@ -260,10 +261,14 @@ export default function NewPostForm({
         </label>
         <label className="field">
           <span>Save as</span>
-          <select value={mode} onChange={(e) => setMode(e.target.value as "schedule" | "draft")}>
-            <option value="schedule">Scheduled post</option>
-            <option value="draft">Draft</option>
-          </select>
+          <Select
+            value={mode}
+            onChange={(v) => setMode(v as "schedule" | "draft")}
+            options={[
+              { value: "schedule", label: "Scheduled post" },
+              { value: "draft", label: "Draft" },
+            ]}
+          />
         </label>
         {(team?.projects.length ?? 0) > 0 && (
           <label className="field">
@@ -286,11 +291,15 @@ export default function NewPostForm({
           <div className="row">
             <label className="field">
               <span>Visibility</span>
-              <select value={opts.youtubePrivacy} onChange={(e) => set({ youtubePrivacy: e.target.value as PlatformOptions["youtubePrivacy"] })}>
-                <option value="public">Public</option>
-                <option value="unlisted">Unlisted</option>
-                <option value="private">Private</option>
-              </select>
+              <Select
+                value={opts.youtubePrivacy ?? ""}
+                onChange={(v) => set({ youtubePrivacy: v as PlatformOptions["youtubePrivacy"] })}
+                options={[
+                  { value: "public", label: "Public" },
+                  { value: "unlisted", label: "Unlisted" },
+                  { value: "private", label: "Private" },
+                ]}
+              />
             </label>
             <label className="field">
               <span>Tags (comma separated)</span>
@@ -347,20 +356,17 @@ export default function NewPostForm({
             <>
               <label className="field">
                 <span>Who can view this video</span>
-                <select
+                <Select
                   value={opts.tiktokPrivacy ?? ""}
-                  onChange={(e) => set({ tiktokPrivacy: (e.target.value || undefined) as PlatformOptions["tiktokPrivacy"] })}
-                >
-                  <option value="" disabled>
-                    Choose…
-                  </option>
-                  <option value="PUBLIC_TO_EVERYONE">Everyone</option>
-                  <option value="FOLLOWER_OF_CREATOR">Followers</option>
-                  <option value="MUTUAL_FOLLOW_FRIENDS">Friends</option>
-                  <option value="SELF_ONLY" disabled={brandedOn} title={brandedOn ? "Branded content visibility cannot be set to private." : undefined}>
-                    Only me
-                  </option>
-                </select>
+                  placeholder="Choose…"
+                  onChange={(v) => set({ tiktokPrivacy: v as PlatformOptions["tiktokPrivacy"] })}
+                  options={[
+                    { value: "PUBLIC_TO_EVERYONE", label: "Everyone" },
+                    { value: "FOLLOWER_OF_CREATOR", label: "Followers" },
+                    { value: "MUTUAL_FOLLOW_FRIENDS", label: "Friends" },
+                    { value: "SELF_ONLY", label: "Only me", disabled: brandedOn, title: brandedOn ? "Branded content visibility cannot be set to private." : undefined },
+                  ]}
+                />
               </label>
               <div className="row">
                 <label className="check">
@@ -431,10 +437,14 @@ export default function NewPostForm({
           <div className="row">
             <label className="field">
               <span>Post as</span>
-              <select value={opts.instagramPostType} onChange={(e) => set({ instagramPostType: e.target.value as "post" | "story" })}>
-                <option value="post">Reel / post</option>
-                <option value="story">Story</option>
-              </select>
+              <Select
+                value={opts.instagramPostType ?? ""}
+                onChange={(v) => set({ instagramPostType: v as "post" | "story" })}
+                options={[
+                  { value: "post", label: "Reel / post" },
+                  { value: "story", label: "Story" },
+                ]}
+              />
             </label>
             <label className="field">
               <span>Collaborators (usernames, comma separated)</span>

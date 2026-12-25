@@ -13,6 +13,9 @@ import Settings, { SettingsArea } from "./views/Settings";
 import Timeline from "./views/Timeline";
 import Todos from "./views/Todos";
 import UpdateBanner from "./views/UpdateBanner";
+import { warmScreens } from "./lib/warm";
+import Notices from "./views/Notices";
+import { Select } from "./views/Menu";
 import { startUpdateChecks } from "./lib/updater";
 
 type View = "schedule" | "shorts" | "todo" | "timeline" | "analytics" | "research" | "settings";
@@ -26,10 +29,13 @@ const NAV: { id: View; label: string; soon?: boolean }[] = [
   { id: "research", label: "What's working" },
 ];
 
+const NO_GROUPS: Group[] = [];
 const ACTIVE_KEY = "activeGroupId";
 
 export default function App() {
-  const [groups, setGroups] = useState<Group[]>([]);
+  // null while reading them, so "Add a group" never flashes up for people who have one
+  const [loadedGroups, setGroups] = useState<Group[] | null>(null);
+  const groups = loadedGroups ?? NO_GROUPS;
   const [activeId, setActiveId] = useState<string | null>(localStorage.getItem(ACTIVE_KEY));
   const [view, setView] = useState<View>("schedule");
   const [settingsArea, setSettingsArea] = useState<SettingsArea>("groups");
@@ -89,12 +95,18 @@ export default function App() {
   useEffect(() => {
     const note = () => (unfinished.current = true);
     const kinds = ["input", "change", "drop"] as const;
+    // Our own dropdowns (Menu.tsx) don't send "change".
+    const pick = (e: MouseEvent) => {
+      if ((e.target as Element).closest?.("[role=option]")) note();
+    };
     kinds.forEach((k) => document.addEventListener(k, note, true));
+    document.addEventListener("click", pick, true);
     const un = listen<number>("may-rest", (e) => {
       if (!unfinished.current && !isBusy()) api.restWindow(e.payload);
     });
     return () => {
       kinds.forEach((k) => document.removeEventListener(k, note, true));
+      document.removeEventListener("click", pick, true);
       un.then((f) => f());
     };
   }, []);
@@ -126,7 +138,9 @@ export default function App() {
 
   // Check the shorts setup once at launch (and per group) so Make shorts opens ready.
   useEffect(() => {
-    if (policyOk && activeId) warmShortsCheck(activeId).catch(() => {});
+    if (!policyOk || !activeId) return;
+    warmScreens(activeId);
+    warmShortsCheck(activeId).catch(() => {});
   }, [policyOk, activeId]);
 
   // Look for a newer version in the background (GitHub Releases), once the app is open.
@@ -134,24 +148,22 @@ export default function App() {
     if (policyOk) startUpdateChecks();
   }, [policyOk]);
 
-  if (policyOk === null) return null;
+  if (policyOk === null || !loadedGroups) return null;
   if (!policyOk) return <PolicyGate onAccepted={() => setPolicyOk(true)} />;
 
   return (
     <div className="shell">
       <aside className="sidebar">
         {/* The group's name is the header; clicking it switches group. */}
-        <label className="brand-picker" title="Switch group">
-          <span className="sr-only">Group</span>
-          <select value={activeId ?? ""} onChange={(e) => setActiveId(e.target.value)} disabled={!groups.length}>
-            {groups.length === 0 && <option value="">Daily Dose</option>}
-            {groups.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Select
+          className="brand-picker"
+          label="Group"
+          value={activeId ?? ""}
+          onChange={setActiveId}
+          disabled={!groups.length}
+          placeholder="Daily Dose"
+          options={groups.map((g) => ({ value: g.id, label: g.name }))}
+        />
         <nav>
           {NAV.map((n) => (
             <button
@@ -210,6 +222,7 @@ export default function App() {
             </div>
           ))}
       </main>
+      <Notices />
     </div>
   );
 }

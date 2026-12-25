@@ -1,27 +1,34 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { api, draftFromItem, draftFromTodo, Group, isoDay, Post, PostDraft, platformName, TimelineItem, Todo } from "../api";
+import { api, draftFromItem, draftFromTodo, Group, isoDay, Post, PostDraft, platformName } from "../api";
 import EditPostForm from "./EditPostForm";
 import NewPostForm from "./NewPostForm";
+import { ask } from "../lib/ask";
 import { addDays, startOfWeek } from "../lib/dates";
+import { getKept, useKept } from "../lib/kept";
 import { clearForm, hasWork } from "../lib/newPost";
 import { colourVar, inProject, loadTeam, personFor, postProjectId, useProjectFilter, useTeam } from "../lib/team";
+import { loadPlanner, usePlanner } from "../lib/planner";
+import { groupPosts, plainCaption } from "../lib/postGroups";
+import { postsKey } from "../lib/warm";
 import { ProjectFilter } from "./TeamBits";
-import BestTimes from "./BestTimes";
+import BestTimes, { useBestHours } from "./BestTimes";
+import { MenuButton, MenuItem } from "./Menu";
+import { PlatformIcon } from "./PlatformIcon";
+import TopBar, { Period } from "./TopBar";
 
 const DAY = 24 * 60 * 60 * 1000;
 
 /** The last "open New post" request acted on, so coming back to this screen doesn't repeat it. */
 let handledCompose = 0;
 
-const keepWriting = (groupId: string) => hasWork(groupId) && !confirm("You're in the middle of another post. Start this one instead and lose that?");
+const NO_POSTS: Post[] = [];
 
-const STATE_LABEL: Record<string, string> = {
-  QUEUE: "Scheduled",
-  PUBLISHED: "Posted",
-  ERROR: "Failed",
-  DRAFT: "Draft",
-};
+const keepWriting = async (groupId: string) =>
+  hasWork(groupId) &&
+  !(await ask({ title: "Start a different post?", body: "You're in the middle of another one, and it will be lost.", yes: "Start this one", no: "Keep writing", danger: true }));
+
+const REFRESH_MS = 5 * 60 * 1000;
 
 export default function Schedule({
   group,
@@ -37,10 +44,8 @@ export default function Schedule({
   composeDraft?: PostDraft;
 }) {
   const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
-  const [posts, setPosts] = useState<Post[]>([]);
   const [offline, setOffline] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
   // A half-written post is still open when you come back to this screen.
   const [composing, setComposing] = useState(() => composeNonce <= handledCompose && hasWork(group.id));
   const [draft, setDraft] = useState<PostDraft | undefined>();
@@ -52,12 +57,12 @@ export default function Schedule({
     startDraft(composeDraft, composeFile);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [composeNonce]);
-  const [todos, setTodos] = useState<Todo[]>([]);
-  const [timeline, setTimeline] = useState<TimelineItem[]>([]);
+  const { todos, timeline } = usePlanner(group.id);
   /** Opens New post: for a To-Do, a time or a finished short, or (with neither) the one being written. */
-  const startDraft = (d?: PostDraft, f?: string) => {
+  const startDraft = async (d?: PostDraft, f?: string) => {
+    const keep = !(d || f) || (await keepWriting(group.id));
     setEditing(null);
-    if ((d || f) && !keepWriting(group.id)) {
+    if (!keep) {
       clearForm(group.id);
       setDraft(d);
       setFile(f);
@@ -76,23 +81,24 @@ export default function Schedule({
   const [showBest, setShowBest] = useState(() => localStorage.getItem("schedule.showBestTimes") === "yes");
   useEffect(() => localStorage.setItem("schedule.showBestTimes", showBest ? "yes" : "no"), [showBest]);
 
+  const [savedPosts, setPosts] = useKept<Post[]>(postsKey(group.id, weekStart));
+  const posts = savedPosts ?? NO_POSTS;
   const weekEnd = useMemo(() => new Date(addDays(weekStart, 7).getTime() - 1), [weekStart]);
 
   const load = useCallback(async () => {
-    setLoading(true);
     setError(null);
     // Show the saved copy at once, then swap in Postiz's answer when it arrives.
-    let showedSaved = false;
-    api
-      .listPosts(group.id, weekStart, weekEnd, true)
-      .then((r) => {
-        if (!showedSaved && r.data.length) setPosts(r.data);
-      })
-      .catch(() => {});
+    let showedSaved = !!getKept(postsKey(group.id, weekStart));
+    if (!showedSaved)
+      api
+        .listPosts(group.id, weekStart, weekEnd, true)
+        .then((r) => {
+          if (!showedSaved && r.data.length) setPosts(r.data);
+        })
+        .catch(() => {});
     api.retriedPosts(group.id).then(setRetried).catch(() => {});
     // To-Dos and the Timeline live on this computer, so these come back at once.
-    api.listTodos(group.id).then(setTodos).catch(() => {});
-    api.listTimeline(group.id).then(setTimeline).catch(() => {});
+    loadPlanner(group.id).catch(() => {});
     try {
       const res = await api.listPosts(group.id, weekStart, weekEnd);
       showedSaved = true;
@@ -100,13 +106,24 @@ export default function Schedule({
       setOffline(res.offline ? res.error ?? "Postiz is offline" : null);
     } catch (e) {
       setError(String(e));
-    } finally {
-      setLoading(false);
     }
-  }, [group.id, weekStart, weekEnd]);
+  }, [group.id, weekStart, weekEnd, setPosts]);
 
+  // Keeps itself up to date: on opening, on coming back to the window, and every few minutes.
   useEffect(() => {
     load();
+    let last = Date.now();
+    const again = () => {
+      if (document.visibilityState !== "visible" || Date.now() - last < 30000) return;
+      last = Date.now();
+      load();
+    };
+    const timer = setInterval(again, REFRESH_MS);
+    window.addEventListener("focus", again);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", again);
+    };
   }, [load]);
 
   const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
@@ -136,8 +153,35 @@ export default function Schedule({
     startDraft({ caption: "", date: isoDay(at), time: `${String(hour).padStart(2, "0")}:00`, project: project && project !== "none" ? project : null });
   }
 
+  const bestHours = useBestHours(group.id, team, project, linked);
+  /** The day's best time, if it's still to come and nothing is going out around then. */
+  function openSlot(d: Date, items: Post[]) {
+    const hour = bestHours[(d.getDay() + 6) % 7];
+    const at = new Date(d);
+    at.setHours(hour, 0, 0, 0);
+    if (at.getTime() < Date.now() + 15 * 60 * 1000) return null;
+    return items.some((p) => Math.abs(new Date(p.publishDate).getTime() - at.getTime()) < 90 * 60 * 1000) ? null : { hour, at };
+  }
+
+  async function removeAll(g: Post[]) {
+    if (!(await ask({ title: `Delete all ${g.length} posts?`, body: "They come off the schedule and won't go out. This can't be undone.", yes: "Delete all", danger: true }))) return;
+    try {
+      for (const p of g) await api.deletePost(group.id, p.id);
+    } catch (e) {
+      setError(String(e));
+    }
+    load();
+  }
+
+  function edit(p: Post) {
+    setComposing(false);
+    setEditing(p);
+    document.querySelector(".content")?.scrollTo({ top: 0 });
+  }
+
   async function remove(p: Post) {
-    if (!confirm("Delete this post from the schedule?")) return;
+    const where = platformName(p.integration.providerIdentifier);
+    if (!(await ask({ title: `Delete the ${where} post?`, body: "It comes off the schedule and won't go out. This can't be undone.", yes: "Delete", danger: true }))) return;
     try {
       await api.deletePost(group.id, p.id);
       load();
@@ -147,7 +191,7 @@ export default function Schedule({
   }
 
   async function retry(p: Post) {
-    if (!confirm(`Send this post to ${platformName(p.integration.providerIdentifier)} again now?`)) return;
+    if (!(await ask({ title: `Send to ${platformName(p.integration.providerIdentifier)} again?`, body: "It goes out straight away.", yes: "Send now" }))) return;
     setRetrying(p.id);
     setError(null);
     try {
@@ -164,30 +208,35 @@ export default function Schedule({
 
   return (
     <section className="schedule-view">
-      <header className="view-head">
-        <div>
-          <h1>Schedule</h1>
-          <p className="muted">{group.name}</p>
-        </div>
-        <div className="row">
-          <ProjectFilter groupId={group.id} onManage={() => onNavigate("settings:team")} />
-          <button onClick={() => setWeekStart(addDays(weekStart, -7))}>‹</button>
-          <button onClick={() => setWeekStart(startOfWeek(new Date()))}>This week</button>
-          <button onClick={() => setWeekStart(addDays(weekStart, 7))}>›</button>
-          <span className="range">{fmtRange}</span>
-          <button className={showBest ? "on-toggle" : ""} aria-pressed={showBest} onClick={() => setShowBest(!showBest)}>
-            Best times
-          </button>
-          <button onClick={load} disabled={loading}>
-            {loading ? "Loading…" : "Refresh"}
-          </button>
-          <button className="primary" onClick={() => startDraft(undefined)}>
-            New post
-          </button>
-        </div>
-      </header>
+      <TopBar
+        title="Schedule"
+        note={
+          <Period
+            label={fmtRange}
+            onBack={() => setWeekStart(addDays(weekStart, -7))}
+            onForward={() => setWeekStart(addDays(weekStart, 7))}
+            now="This week"
+            onNow={weekStart.getTime() === startOfWeek(new Date()).getTime() ? undefined : () => setWeekStart(startOfWeek(new Date()))}
+          />
+        }
+      >
+        <ProjectFilter groupId={group.id} onManage={() => onNavigate("settings:team")} />
+        <button className={showBest ? "quiet on" : "quiet"} aria-pressed={showBest} onClick={() => setShowBest(!showBest)}>
+          Best times
+        </button>
+        <button className="primary" onClick={() => startDraft(undefined)}>
+          New post
+        </button>
+      </TopBar>
 
-      {offline && <div className="banner warn">Showing the last saved copy. {offline}</div>}
+      {offline && (
+        <div className="banner warn row-between">
+          <span>Showing the last saved copy. {offline}</span>
+          <button className="small" onClick={load}>
+            Try again
+          </button>
+        </div>
+      )}
       {error && <div className="banner error">{error}</div>}
 
       {composing && (
@@ -239,6 +288,7 @@ export default function Schedule({
       <div className="week">
         {days.map((d) => {
           const items = byDay(d);
+          const slot = openSlot(d, items);
           const today = d.toDateString() === new Date().toDateString();
           return (
             <div key={d.toISOString()} className={today ? "day today" : "day"}>
@@ -256,60 +306,106 @@ export default function Schedule({
                   {!t.postId && !t.done && <span className="plus">+ Post</span>}
                 </button>
               ))}
-              {items.length === 0 && todosOn(d).length === 0 && <div className="day-empty">Nothing scheduled</div>}
-              {items.map((p) => (
-                <article key={p.id} className={`post state-${p.state.toLowerCase()}`}>
-                  <div className="post-top">
-                    <span className="time">
-                      {new Date(p.publishDate).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}
-                    </span>
-                    <span className={`chip ${p.integration.providerIdentifier ?? ""}`}>
-                      {platformName(p.integration.providerIdentifier)}
-                    </span>
-                  </div>
-                  <div className="acct">{p.integration.name}</div>
-                  {fromTodo(p.id) && <div className="from-todo">↳ {fromTodo(p.id)!.title}</div>}
-                  <p className="caption">{p.content.replace(/<[^>]+>/g, "").slice(0, 120) || <em>No caption</em>}</p>
-                  <div className="post-foot">
-                    <span className="state">{STATE_LABEL[p.state] ?? p.state}</span>
-                    {p.releaseURL && (
-                      <button className="link" onClick={() => openUrl(p.releaseURL!)}>
-                        View
-                      </button>
-                    )}
-                    {p.state === "ERROR" &&
-                      (retried.includes(p.id) ? (
-                        <span className="muted">Retried</span>
-                      ) : (
-                        <button className="link" onClick={() => retry(p)} disabled={retrying === p.id}>
-                          {retrying === p.id ? "Sending…" : "Retry"}
-                        </button>
-                      ))}
-                    {(p.state === "QUEUE" || p.state === "DRAFT" || (p.state === "ERROR" && !retried.includes(p.id))) && (
-                      <button
-                        className="link"
-                        onClick={() => {
-                          setComposing(false);
-                          setEditing(p);
-                          document.querySelector(".content")?.scrollTo({ top: 0 });
-                        }}
-                      >
-                        Edit
-                      </button>
-                    )}
-                    {(p.state === "QUEUE" || p.state === "DRAFT") && (
-                      <button className="link" onClick={() => remove(p)}>
-                        Delete
-                      </button>
-                    )}
-                  </div>
-                  {p.error && <div className="post-error">{p.error}</div>}
-                </article>
+              {groupPosts(items).map((g) => (
+                <PostCard
+                  key={g[0].id}
+                  posts={g}
+                  from={g.map((p) => fromTodo(p.id)?.title).find(Boolean)}
+                  retried={retried}
+                  retrying={retrying}
+                  onEdit={edit}
+                  onRetry={retry}
+                  onRemove={remove}
+                  onRemoveAll={removeAll}
+                />
               ))}
+              {slot && (
+                <button className="slot" onClick={() => pickSlot((d.getDay() + 6) % 7, slot.hour)} title="Start a post for this time">
+                  + {slot.at.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })} best time
+                </button>
+              )}
             </div>
           );
         })}
       </div>
     </section>
+  );
+}
+
+const stillToCome = (p: Post) => p.state === "QUEUE" || p.state === "DRAFT";
+
+/** One video: when it goes out, where to, and what's gone wrong if anything has. */
+function PostCard({
+  posts,
+  from,
+  retried,
+  retrying,
+  onEdit,
+  onRetry,
+  onRemove,
+  onRemoveAll,
+}: {
+  posts: Post[];
+  from?: string;
+  retried: string[];
+  retrying: string | null;
+  onEdit: (p: Post) => void;
+  onRetry: (p: Post) => void;
+  onRemove: (p: Post) => void;
+  onRemoveAll: (g: Post[]) => void;
+}) {
+  const failed = posts.filter((p) => p.state === "ERROR");
+  const allPosted = posts.every((p) => p.state === "PUBLISHED");
+  const state = failed.length ? "error" : allPosted ? "published" : posts[0].state === "DRAFT" ? "draft" : "queue";
+  const one = (p: Post) => platformName(p.integration.providerIdentifier);
+  const item = (p: Post, onPick: () => void, danger = false): MenuItem => ({
+    key: p.id,
+    label: `${one(p)}${p.integration.name ? ` · ${p.integration.name}` : ""}`,
+    icon: <PlatformIcon id={p.integration.providerIdentifier} />,
+    danger,
+    onPick,
+  });
+  const removable = posts.filter(stillToCome);
+  const where = posts.map((p) => `${one(p)}: ${p.integration.name ?? ""}`).join("\n");
+
+  return (
+    <article className={`post state-${state}`}>
+      <div className="post-top">
+        <span className="time">{new Date(posts[0].publishDate).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}</span>
+        <span className="platform-icons" title={where}>
+          {posts.map((p) => (
+            <PlatformIcon key={p.id} id={p.integration.providerIdentifier} />
+          ))}
+        </span>
+      </div>
+      <p className="caption" title={plainCaption(posts[0])}>
+        {plainCaption(posts[0]).slice(0, 120) || <em>No caption</em>}
+      </p>
+      {from && <div className="from-todo">↳ {from}</div>}
+      {state === "draft" && <span className="state">Draft</span>}
+      {failed.map((p) => (
+        <div key={p.id} className="post-error">
+          <strong>{one(p)} failed.</strong> {p.error}{" "}
+          {retried.includes(p.id) ? (
+            <span className="muted">Retried</span>
+          ) : (
+            <button className="link" onClick={() => onRetry(p)} disabled={retrying === p.id}>
+              {retrying === p.id ? "Sending…" : "Retry"}
+            </button>
+          )}
+        </div>
+      ))}
+      <div className="post-foot">
+        <MenuButton label="View" items={posts.filter((p) => p.releaseURL).map((p) => item(p, () => openUrl(p.releaseURL!)))} />
+        <MenuButton label="Edit" items={posts.filter((p) => stillToCome(p) || (p.state === "ERROR" && !retried.includes(p.id))).map((p) => item(p, () => onEdit(p)))} />
+        <MenuButton
+          label="Delete"
+          items={[
+            ...removable.map((p) => item(p, () => onRemove(p), true)),
+            ...(removable.length > 1 ? [{ key: "all", label: `All ${removable.length}`, danger: true, onPick: () => onRemoveAll(removable) }] : []),
+          ]}
+        />
+      </div>
+    </article>
   );
 }

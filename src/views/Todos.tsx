@@ -3,7 +3,11 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { api, draftFromTodo, Group, isoDay, PostDraft, STEP_ACTIONS, TimelineItem, Todo, TodoStep } from "../api";
 import ScheduleTag from "./ScheduleTag";
 import { usePlannerSync } from "../lib/usePlannerSync";
-import { colourVar, defaultProject, inProject, personFor, projectName, useProjectFilter, useTeam } from "../lib/team";
+import { friendlyDay } from "../lib/dates";
+import { deleteWithUndo, loadPlanner, usePlanner } from "../lib/planner";
+import { Select } from "./Menu";
+import TopBar from "./TopBar";
+import { defaultProject, inProject, personFor, projectName, useProjectFilter, useTeam } from "../lib/team";
 import { PersonBadge, PersonPicker, ProjectFilter, ProjectSelect } from "./TeamBits";
 import { Team } from "../api";
 
@@ -20,8 +24,9 @@ export default function Todos({
   onNavigate: (to: string) => void;
   onSchedule: (d: PostDraft) => void;
 }) {
-  const [todos, setTodos] = useState<Todo[]>([]);
-  const [timeline, setTimeline] = useState<TimelineItem[]>([]);
+  const { todos, timeline, loaded } = usePlanner(group.id);
+  // Just ticked: stays a moment so you see the tick land, then fades out.
+  const [ticked, setTicked] = useState<string[]>([]);
   const [filter, setFilter] = useState<Filter>("open");
   const [editing, setEditing] = useState<Todo | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -30,8 +35,7 @@ export default function Todos({
 
   const load = useCallback(async () => {
     try {
-      setTodos(await api.listTodos(group.id));
-      setTimeline(await api.listTimeline(group.id));
+      await loadPlanner(group.id);
     } catch (e) {
       setError(String(e));
     }
@@ -55,12 +59,15 @@ export default function Todos({
     }
   }
 
-  async function remove(t: Todo) {
-    if (!confirm(`Delete "${t.title}"?`)) return;
-    await api.deleteTodo(group.id, t.id);
+  function remove(t: Todo) {
     setEditing(null);
-    load();
-    sync.syncSoon();
+    deleteWithUndo(group.id, "todo", t);
+  }
+
+  function tick(t: Todo) {
+    setTicked((ids) => [...ids, t.id]);
+    window.setTimeout(() => setTicked((ids) => ids.filter((id) => id !== t.id)), 600);
+    save({ ...t, done: !t.done });
   }
 
   function runStep(step: TodoStep) {
@@ -72,34 +79,28 @@ export default function Todos({
   const today = isoDay(new Date());
   const shown = todos
     .filter((t) => inProject(project, t.project))
-    .filter((t) => (filter === "done" ? t.done : !t.done))
+    .filter((t) => ticked.includes(t.id) || (filter === "done" ? t.done : !t.done))
     .filter((t) => filter !== "today" || (t.due != null && t.due <= today))
     .sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999") || a.title.localeCompare(b.title));
+  const sectionOf = (t: Todo) => (filter === "done" ? "" : !t.due ? "No date" : t.due < today ? "Overdue" : t.due === today ? "Today" : "Coming up");
+  const sections = [...new Set(shown.map(sectionOf))].map((name) => [name, shown.filter((t) => sectionOf(t) === name)] as const);
   const itemName = (id?: string | null) => timeline.find((i) => i.id === id)?.title;
 
   return (
     <section>
-      <header className="view-head">
-        <div>
-          <h1>To-Do</h1>
-          <p className={sync.failed ? "muted warn-text" : "muted"}>
-            {group.name} · {sync.label}
-          </p>
+      <TopBar title="To-Do" note={<span className={sync.failed ? "view-note warn-text" : "view-note"}>{sync.label}</span>}>
+        <ProjectFilter groupId={group.id} onManage={() => onNavigate("settings:team")} />
+        <div className="segmented" role="tablist">
+          {(["open", "today", "done"] as Filter[]).map((f) => (
+            <button key={f} role="tab" aria-selected={f === filter} className={f === filter ? "on" : ""} onClick={() => setFilter(f)}>
+              {f === "open" ? "Open" : f === "today" ? "Due today" : "Done"}
+            </button>
+          ))}
         </div>
-        <div className="row">
-          <ProjectFilter groupId={group.id} onManage={() => onNavigate("settings:team")} />
-          <div className="segmented" role="tablist">
-            {(["open", "today", "done"] as Filter[]).map((f) => (
-              <button key={f} role="tab" aria-selected={f === filter} className={f === filter ? "on" : ""} onClick={() => setFilter(f)}>
-                {f === "open" ? "Open" : f === "today" ? "Due today" : "Done"}
-              </button>
-            ))}
-          </div>
-          <button className="primary" onClick={() => setEditing(blank(defaultProject(project)))}>
-            New To-Do
-          </button>
-        </div>
-      </header>
+        <button className="primary" onClick={() => setEditing(blank(defaultProject(project)))}>
+          New To-Do
+        </button>
+      </TopBar>
 
       {error && <div className="banner error">{error}</div>}
       {editing && (
@@ -115,64 +116,71 @@ export default function Todos({
         />
       )}
 
-      {shown.length === 0 && !editing && (
+      {loaded && shown.length === 0 && !editing && (
         <div className="empty">
           <h2>{filter === "done" ? "Nothing ticked off yet" : "All clear"}</h2>
           <p>{filter === "done" ? "Finished To-Dos show here." : "Add a To-Do, and give it steps that open the right screen."}</p>
         </div>
       )}
 
-      <ul className="todo-list">
-        {shown.map((t) => {
-          const overdue = !t.done && t.due != null && t.due < today;
-          const doneSteps = t.steps.filter((s) => s.done).length;
-          const who = personFor(team, t.assignee);
-          return (
-            <li key={t.id} className={t.done ? "todo done" : "todo"} style={{ ["--who" as string]: who ? colourVar(who.color) : "transparent" }}>
-              <label className="check big">
-                <input type="checkbox" checked={t.done} onChange={() => save({ ...t, done: !t.done })} />
-                <span className="todo-title">{t.title}</span>
-              </label>
-              <div className="todo-meta">
-                {t.due && <span className={overdue ? "due overdue" : "due"}>{t.due === today ? "Today" : t.due}</span>}
-                {t.assignee && <PersonBadge person={who} name={t.assignee} />}
-                {!project && projectName(team, t.project) && <span className="chip">{projectName(team, t.project)}</span>}
-                {itemName(t.timelineId) && <span className="chip">{itemName(t.timelineId)}</span>}
-                {t.steps.length > 0 && (
-                  <span className="muted">
-                    {doneSteps}/{t.steps.length} steps
-                  </span>
-                )}
-                {(!t.done || t.postAt) && <ScheduleTag postAt={t.postAt} onSchedule={() => onSchedule(draftFromTodo(t))} onOpen={() => onNavigate("schedule")} />}
-                <button className="link" onClick={() => setEditing(t)}>
-                  Edit
-                </button>
-              </div>
-              {t.steps.length > 0 && !t.done && (
-                <ol className="steps">
-                  {t.steps.map((s, i) => (
-                    <li key={i}>
-                      <label className="check">
-                        <input
-                          type="checkbox"
-                          checked={s.done}
-                          onChange={() => save({ ...t, steps: t.steps.map((x, j) => (j === i ? { ...x, done: !x.done } : x)) })}
-                        />
-                        <span className={s.done ? "struck" : ""}>{s.title}</span>
-                      </label>
-                      {s.action && (
-                        <button className="link" onClick={() => runStep(s)}>
-                          Open {STEP_ACTIONS.find((a) => a.id === s.action)?.label ?? "link"} →
-                        </button>
-                      )}
-                    </li>
-                  ))}
-                </ol>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+      {sections.map(([name, items]) => (
+        <div key={name || "all"} className="todo-section">
+          {name && <h2>{name}</h2>}
+          <ul className="todo-list">
+            {items.map((t) => {
+              const doneSteps = t.steps.filter((s) => s.done).length;
+              const who = personFor(team, t.assignee);
+              return (
+                <li key={t.id} className={`todo${t.done ? " done" : ""}${ticked.includes(t.id) ? " ticked" : ""}`}>
+                  <label className="check big">
+                    <input type="checkbox" checked={t.done} onChange={() => tick(t)} />
+                    <span className="todo-title">{t.title}</span>
+                  </label>
+                  <div className="todo-meta">
+                    <span className="on-hover">
+                      {!t.done && !t.postAt && <ScheduleTag onSchedule={() => onSchedule(draftFromTodo(t))} onOpen={() => onNavigate("schedule")} />}
+                      <button className="link" onClick={() => setEditing(t)}>
+                        Edit
+                      </button>
+                    </span>
+                    {t.postAt && <ScheduleTag postAt={t.postAt} onSchedule={() => onSchedule(draftFromTodo(t))} onOpen={() => onNavigate("schedule")} />}
+                    {t.steps.length > 0 && (
+                      <span>
+                        {doneSteps}/{t.steps.length} steps
+                      </span>
+                    )}
+                    {itemName(t.timelineId) && <span className="ellipsis">{itemName(t.timelineId)}</span>}
+                    {!project && projectName(team, t.project) && <span className="ellipsis">{projectName(team, t.project)}</span>}
+                    <span className="todo-who">{t.assignee && <PersonBadge person={who} name={t.assignee} />}</span>
+                    <span className={!t.done && t.due != null && t.due < today ? "due overdue" : "due"}>{t.due && friendlyDay(t.due, today)}</span>
+                  </div>
+                  {t.steps.length > 0 && !t.done && (
+                    <ol className="steps">
+                      {t.steps.map((s, i) => (
+                        <li key={i}>
+                          <label className="check">
+                            <input
+                              type="checkbox"
+                              checked={s.done}
+                              onChange={() => save({ ...t, steps: t.steps.map((x, j) => (j === i ? { ...x, done: !x.done } : x)) })}
+                            />
+                            <span className={s.done ? "struck" : ""}>{s.title}</span>
+                          </label>
+                          {s.action && (
+                            <button className="link on-hover" onClick={() => runStep(s)}>
+                              Open {STEP_ACTIONS.find((a) => a.id === s.action)?.label ?? "link"} →
+                            </button>
+                          )}
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
     </section>
   );
 }
@@ -219,14 +227,11 @@ function TodoForm({
         </label>
         <label className="field">
           <span>Part of</span>
-          <select value={t.timelineId ?? ""} onChange={(e) => set({ timelineId: e.target.value || null })}>
-            <option value="">Nothing</option>
-            {timeline.map((i) => (
-              <option key={i.id} value={i.id}>
-                {i.title}
-              </option>
-            ))}
-          </select>
+          <Select
+            value={t.timelineId ?? ""}
+            onChange={(v) => set({ timelineId: v || null })}
+            options={[{ value: "", label: "Nothing" }, ...timeline.map((i) => ({ value: i.id, label: i.title }))]}
+          />
         </label>
       </div>
       <div className="field">
@@ -238,14 +243,16 @@ function TodoForm({
         {t.steps.map((s, i) => (
           <div key={i} className="row step-edit">
             <input value={s.title} onChange={(e) => setStep(i, { title: e.target.value })} placeholder={`Step ${i + 1}`} />
-            <select value={s.action ?? ""} onChange={(e) => setStep(i, { action: e.target.value || null })}>
-              <option value="">No link</option>
-              {STEP_ACTIONS.map((a) => (
-                <option key={a.id} value={a.id}>
-                  Opens {a.label}
-                </option>
-              ))}
-            </select>
+            <Select
+              label="Step opens"
+              value={s.action ?? ""}
+              onChange={(v) => setStep(i, { action: v || null })}
+              options={[
+                { value: "", label: "No link" },
+                ...STEP_ACTIONS.map((a) => ({ value: a.id, label: `Opens ${a.label}` })),
+                ...(s.action?.startsWith("https://") ? [{ value: s.action, label: "Opens a link" }] : []),
+              ]}
+            />
             <button className="link" onClick={() => set({ steps: t.steps.filter((_, j) => j !== i) })}>
               Remove
             </button>
