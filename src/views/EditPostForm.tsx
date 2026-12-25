@@ -3,6 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { api, Group, Media, platformName, Post } from "../api";
 import { toLocalInput } from "../lib/dates";
 import { play } from "../lib/sounds";
+import { Select } from "./Menu";
 import MediaPreview, { isVideoPath } from "./MediaPreview";
 
 /** Postiz hands captions back as HTML; the box shows plain text. */
@@ -136,10 +137,14 @@ export default function EditPostForm({ group, post, onClose, onSaved }: { group:
         </label>
         <label className="field">
           <span>Save as</span>
-          <select value={mode} onChange={(e) => setMode(e.target.value as "schedule" | "draft")}>
-            <option value="schedule">Scheduled post</option>
-            <option value="draft">Draft</option>
-          </select>
+          <Select
+            value={mode}
+            onChange={(v) => setMode(v as "schedule" | "draft")}
+            options={[
+              { value: "schedule", label: "Scheduled post" },
+              { value: "draft", label: "Draft" },
+            ]}
+          />
         </label>
       </div>
       <p className="note">This changes the {platformName(platform)} post only. Its other settings stay as they were.</p>

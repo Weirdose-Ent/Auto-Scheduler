@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { api, Group, PhoneSiteInfo } from "../api";
+import { ask } from "../lib/ask";
+import TopBar from "./TopBar";
 import { applyShortcut, SHORTCUT_LABEL, shortcutWanted } from "../lib/shortcut";
 import { applyTheme, ThemeChoice, themeChoice } from "../lib/theme";
 import { play, setSoundsOn, soundsOn } from "../lib/sounds";
@@ -120,6 +122,8 @@ export default function Settings({
   const [editing, setEditing] = useState<Group>(blank);
   const [apiKey, setApiKey] = useState("");
   const [hasKey, setHasKey] = useState(false);
+  // false until the saved login has been read, so it never says "not connected" by mistake
+  const [known, setKnown] = useState(false);
   const [calPass, setCalPass] = useState("");
   const [hasCalPass, setHasCalPass] = useState(false);
   const [metaToken, setMetaToken] = useState("");
@@ -149,7 +153,8 @@ export default function Settings({
         setHasMeta(g.hasMetaToken);
         setSharedWith(g.sharesWorkspaceWith ?? []);
       })
-      .catch(() => setHasKey(false));
+      .catch(() => setHasKey(false))
+      .finally(() => setKnown(true));
   }, [editing.id]);
 
   function edit(g: Group) {
@@ -202,7 +207,7 @@ export default function Settings({
   }
 
   async function remove() {
-    if (!confirm(`Remove the group "${editing.name}" from this computer? Nothing is deleted in Postiz.`)) return;
+    if (!(await ask({ title: `Remove "${editing.name}" from this computer?`, body: "Nothing is deleted in Postiz.", yes: "Remove", danger: true }))) return;
     await api.deleteGroup(editing.id);
     setEditing(blank);
     onChanged();
@@ -221,9 +226,7 @@ export default function Settings({
 
   return (
     <section>
-      <header className="view-head">
-        <h1>Settings</h1>
-        <div className="row">
+      <TopBar title="Settings">
           <div className="segmented" role="tablist">
             {(["groups", "team", "shorts", "themes", "help"] as const).map((a) => (
               <button key={a} role="tab" aria-selected={area === a} className={area === a ? "on" : ""} onClick={() => setArea(a)}>
@@ -231,8 +234,7 @@ export default function Settings({
               </button>
             ))}
           </div>
-        </div>
-      </header>
+      </TopBar>
 
       {area === "themes" && <ThemesAccess />}
       {area === "help" && <HowItWorks group={groups.find((g) => g.id === activeId) ?? groups[0] ?? null} />}
@@ -275,7 +277,7 @@ export default function Settings({
               <input value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} placeholder="e.g. Weirdose" />
             </label>
 
-            <div className="status-list">
+            <div className="status-list" style={{ visibility: known || !editing.id ? undefined : "hidden" }}>
               <div>
                 <span className={hasKey ? "dot ok" : "dot"} /> {hasKey ? "Connected to Postiz" : "Not connected to Postiz yet"}
                 {hasKey && editing.id && (

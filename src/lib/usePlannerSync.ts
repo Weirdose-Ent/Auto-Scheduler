@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { api, SyncStatus } from "../api";
+import { useKept } from "./kept";
 import { loadTeam } from "./team";
 
 /** Syncs the group's To-Do list and Timeline with the shared calendar, and reloads after. */
 export function usePlannerSync(groupId: string, reload: () => void) {
-  const [status, setStatus] = useState<SyncStatus | null>(null);
+  const [status, setStatus] = useKept<SyncStatus>(`${groupId}:sync`);
   const timer = useRef<number | undefined>(undefined);
 
   const syncNow = useCallback(async () => {
@@ -20,7 +21,7 @@ export function usePlannerSync(groupId: string, reload: () => void) {
     } catch (e) {
       setStatus({ enabled: true, error: String(e) });
     }
-  }, [groupId, reload]);
+  }, [groupId, reload, setStatus]);
 
   /** After a local edit: sync a moment later, so quick edits go together. */
   const syncSoon = useCallback(() => {

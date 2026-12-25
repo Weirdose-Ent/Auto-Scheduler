@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, Group, OverviewItem, PostRow, platformName } from "../api";
+import { api, Group, OverviewItem, PostRow, PostTable, platformName } from "../api";
+import { useKept } from "../lib/kept";
+import { overviewKey } from "../lib/warm";
 
 /* Colour follows the platform, never its rank. Order checked with the palette validator
    (adjacent pairs, light and dark): Instagram, TikTok, Facebook, YouTube. */
@@ -223,8 +225,10 @@ const viewsOf = (r: PostRow) => {
 };
 
 export default function Graphs({ group, days }: { group: Group; days: number }) {
-  const [overview, setOverview] = useState<OverviewItem[]>([]);
-  const [posts, setPosts] = useState<PostRow[]>([]);
+  const [savedOverview, setOverview] = useKept<OverviewItem[]>(overviewKey(group.id, days));
+  const [table, setTable] = useKept<PostTable>(`${group.id}:metrics:${days}`);
+  const overview = savedOverview ?? [];
+  const posts = table?.rows ?? [];
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -232,9 +236,9 @@ export default function Graphs({ group, days }: { group: Group; days: number }) 
     api.analyticsOverview(group.id, days).then(setOverview).catch((e) => setError(String(e)));
     api
       .postMetricsTable(group.id, days)
-      .then((t) => setPosts(t.rows))
+      .then(setTable)
       .catch(() => {});
-  }, [group.id, days]);
+  }, [group.id, days, setOverview, setTable]);
 
   const cat = (c: string) => overview.find((o) => o.category === c);
   const linesFor = (c: string): Line[] =>
@@ -260,6 +264,7 @@ export default function Graphs({ group, days }: { group: Group; days: number }) 
     .filter((r) => r.metrics["Hook score"] != null)
     .map((r) => ({ id: r.postId, x: r.metrics["Hook score"], y: viewsOf(r), label: r.caption.replace(/<[^>]+>/g, "").slice(0, 40) || "Untitled" }));
 
+  if (!error && (!savedOverview || !table)) return null;
   return (
     <div className="viz-grid-layout">
       {error && <div className="banner error">{error}</div>}

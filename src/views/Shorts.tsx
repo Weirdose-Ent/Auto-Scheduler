@@ -3,6 +3,8 @@ import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { api, CaptionStyle, Group, ShortsCheck, ShortsReport, ShortsSettings } from "../api";
+import { Select } from "./Menu";
+import TopBar from "./TopBar";
 import CaptionStyleEditor from "./CaptionStyleEditor";
 import { CensorToggle, CensorWordList, censorPrefs } from "./CensorWords";
 
@@ -440,14 +442,11 @@ export default function Shorts({
 
   return (
     <section>
-      <header className="view-head">
-        <h1>Make shorts</h1>
-        <div className="row">
-          <button onClick={onOpenSettings} data-sound="select">
-            <span aria-hidden>⚙</span> Shorts settings
-          </button>
-        </div>
-      </header>
+      <TopBar title="Make shorts">
+        <button className="quiet" onClick={onOpenSettings} data-sound="select">
+          Shorts settings
+        </button>
+      </TopBar>
 
       {check?.problem && (
         <div className="banner warn row-between">
@@ -482,29 +481,33 @@ export default function Shorts({
           </button>
           <label className="inline">
             Speech
-            <select value={language} onChange={(e) => setLanguage(e.target.value)} disabled={running} style={{ width: "auto" }}>
-              {LANGS.map(([v, l]) => (
-                <option key={v} value={v}>
-                  {l}
-                </option>
-              ))}
-            </select>
+            <Select value={language} onChange={setLanguage} disabled={running} options={LANGS.map(([value, label]) => ({ value, label }))} />
           </label>
           <label className="inline">
             Landscape framing
-            <select value={layout} onChange={(e) => setLayout(e.target.value as typeof layout)} disabled={running} style={{ width: "auto" }}>
-              <option value="auto">Automatic</option>
-              <option value="follow">Follow the speaker</option>
-              <option value="wide">Wide (2+ people)</option>
-              <option value="centre">Plain centre crop</option>
-            </select>
+            <Select
+              value={layout}
+              onChange={(v) => setLayout(v as typeof layout)}
+              disabled={running}
+              options={[
+                { value: "auto", label: "Automatic" },
+                { value: "follow", label: "Follow the speaker" },
+                { value: "wide", label: "Wide (2+ people)" },
+                { value: "centre", label: "Plain centre crop" },
+              ]}
+            />
           </label>
           <label className="inline">
             Captions
-            <select value={captions ? "on" : "off"} onChange={(e) => setCaptions(e.target.value === "on")} disabled={running} style={{ width: "auto" }}>
-              <option value="on">On</option>
-              <option value="off">Off</option>
-            </select>
+            <Select
+              value={captions ? "on" : "off"}
+              onChange={(v) => setCaptions(v === "on")}
+              disabled={running}
+              options={[
+                { value: "on", label: "On" },
+                { value: "off", label: "Off" },
+              ]}
+            />
           </label>
         </div>
         <div className="options">
