@@ -80,12 +80,17 @@ pub async fn refresh(store: &GroupStore, group: &Group) -> Result<ResearchState,
 #[tauri::command]
 pub async fn research_refresh(state: State<'_, AppState>, group_id: String) -> Result<ResearchState, String> {
     let group = state.store.get(&group_id)?;
-    refresh(&state.store, &group).await
+    let st = refresh(&state.store, &group).await?;
+    // They're looking at it now, so there's no need to say it's new.
+    if let Some(feed) = &st.feed {
+        crate::reminders::research_seen(&state.store, feed);
+    }
+    Ok(st)
 }
 
-/// The newest feed any group can read, for the phone site. Research isn't group
-/// data (it's the same for everyone), so the site gets one shared copy.
-pub async fn for_phone_site(store: &GroupStore) -> Option<String> {
+/// The newest feed any group can read. Research isn't group data (it's the same for
+/// everyone), so the phone site and the notification each need only one copy.
+pub async fn newest(store: &GroupStore) -> Option<Value> {
     let mut best: Option<Value> = None;
     for group in store.list() {
         let st = match refresh(store, &group).await {
@@ -98,7 +103,11 @@ pub async fn for_phone_site(store: &GroupStore) -> Option<String> {
             }
         }
     }
-    best.and_then(|v| serde_json::to_string(&v).ok())
+    best
+}
+
+pub async fn for_phone_site(store: &GroupStore) -> Option<String> {
+    newest(store).await.and_then(|v| serde_json::to_string(&v).ok())
 }
 
 fn newer(a: &Value, b: &Value) -> bool {

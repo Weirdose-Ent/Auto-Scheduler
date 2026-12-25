@@ -23,7 +23,7 @@ instead of over it. Your group, settings and passwords carry over by themselves.
 2. Remove the old one. Windows: Settings → Apps → Auto Scheduler → Uninstall, and
    **leave "Delete the application data" unticked** (both names share that data).
    Mac: drag Auto Scheduler from Applications to the Bin.
-3. If you used *Open at login*, turn it on again in Daily Dose's Settings.
+3. *Open at login* turns itself on the first time Daily Dose runs.
 
 ## 2. First launch
 
@@ -34,8 +34,9 @@ instead of over it. Your group, settings and passwords carry over by themselves.
    the key and the shared To-Do list and Timeline are set up for you.
 3. (No invite? *Set up a group myself instead*, then fill in Advanced with the
    details *from Leon*.)
-4. **Settings → Themes & accessibility:** turn on *Open at login* and the keyboard shortcut
-   (Cmd/Ctrl+Shift+Space) if you like.
+4. **Settings → Themes & accessibility:** *Open at login* and the keyboard shortcut
+   (Cmd/Ctrl+Shift+Space) are on; switch them off here if you'd rather. **Settings →
+   Notifications** picks what you're told about and has *Send a test*.
 
 Keys and passwords go in the Mac Keychain / Windows Credential Manager, never in a file.
 

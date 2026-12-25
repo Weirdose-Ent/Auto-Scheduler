@@ -1,5 +1,18 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import { localServer } from "./lib/newPost";
+
+let running = 0;
+/** Is the app in the middle of something (an upload, a shorts run, a save)? */
+export const isBusy = () => running > 0;
+
+const invoke: typeof tauriInvoke = async (...args) => {
+  running += 1;
+  try {
+    return await tauriInvoke(...args);
+  } finally {
+    running -= 1;
+  }
+};
 
 export type Group = {
   id: string;
@@ -258,7 +271,12 @@ export const api = {
     invoke<Cached<AnalyticsSeries[] | null>>("account_analytics", { groupId, accountId, days, cachedOnly }),
   postAnalytics: (groupId: string, postId: string, days: number) =>
     invoke<AnalyticsSeries[] | null>("post_analytics", { groupId, postId, days }),
-  showWindow: () => invoke<void>("show_window"),
+  takeDestination: () => invoke<Destination | null>("take_destination"),
+  restWindow: (turn: number) => invoke<void>("rest_window", { turn }),
+  setShortcut: (enabled: boolean) => invoke<void>("set_shortcut", { enabled }),
+  notificationSettings: () => invoke<NotificationSettings>("notification_settings"),
+  saveNotificationSettings: (settings: NotificationSettings) => invoke<void>("save_notification_settings", { settings }),
+  testNotification: () => invoke<void>("test_notification"),
   refreshAnalytics: (groupId: string) => invoke<RefreshResult>("refresh_analytics", { groupId }),
   postMetricsTable: (groupId: string, days: number) => invoke<PostTable>("post_metrics_table", { groupId, days }),
   exportPostsCsv: (groupId: string, days: number, path: string) => invoke<number>("export_posts_csv", { groupId, days, path }),
@@ -312,3 +330,15 @@ export type FontFamily = { family: string; styles: string[]; bundled: boolean; f
 export type ShortsRunOptions = { clips: string[]; noCaptions?: boolean; noReframe?: boolean; noRender?: boolean; language?: string; layout?: "auto" | "follow" | "wide"; captionStyle?: string; censor?: boolean; censorWords?: string[] };
 export type ShortClip = { source: string; name?: string | null; status: string; output?: string | null; srt?: string | null; error?: string | null; reframe?: string | null };
 export type ShortsReport = { outDir: string; exitCode?: number | null; clips: ShortClip[] };
+
+/** A screen the tray menu or a clicked notification asks for. */
+export type Destination = { to: string; groupId?: string | null };
+export type NotificationSettings = {
+  on: boolean;
+  research: boolean;
+  todoDone: boolean;
+  todoDue: boolean;
+  bestTime: boolean;
+  failedPosts: boolean;
+  accounts: boolean;
+};

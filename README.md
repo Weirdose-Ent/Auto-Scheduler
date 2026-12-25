@@ -45,8 +45,13 @@ Teammates: see **[docs/INSTALL.md](docs/INSTALL.md)** to install and set up.
 - **Sign-in reminders.** A banner 7 days before an account's sign-in runs out
   (YouTube: every 30 days) and when Postiz says an account needs reconnecting.
 - **Privacy Policy and Terms** must be accepted on first launch (again if they change).
-- **Easy access.** Tray / menu bar icon, Cmd/Ctrl+Shift+Space from anywhere, optional
-  open at login (Settings → Themes & accessibility).
+- **Notifications, window open or not.** An hour before the day's best time to post, To-Dos
+  due or finished, What's working updated, failed posts, sign-ins running out. All on by
+  default; Settings → Notifications switches them off. Between 8 am and 10 pm, except failed
+  posts at any time and a 7 am notice for an 8 am best time. See `src-tauri/src/reminders.rs`.
+- **Easy access.** Tray / menu bar icon, Cmd/Ctrl+Shift+Space from anywhere, open at login
+  (on from the first run; Settings → Themes & accessibility). In the tray there is no
+  window: one closed for 10 minutes is let go to save memory (`src-tauri/src/background.rs`).
 - **Updates itself** from GitHub Releases, signed. See `docs/updates.md`.
 - **Phone site (view-only).** `mobile/` is a small website at `view.weirdose.com`
   showing schedule, To-Dos, Timeline, analytics and What's working, with

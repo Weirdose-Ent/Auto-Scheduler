@@ -1,3 +1,5 @@
+mod background;
+mod best_times;
 mod caldav;
 mod feed;
 mod commands;
@@ -19,24 +21,19 @@ mod retention;
 mod shorts;
 mod team;
 
-use tauri::menu::{Menu, MenuItem};
-use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, WindowEvent};
-
-/// Brings the main window to the front (from the tray, the shortcut or a second launch).
-fn show_main(app: &AppHandle) {
-    if let Some(w) = app.get_webview_window("main") {
-        let _ = w.unminimize();
-        let _ = w.show();
-        let _ = w.set_focus();
-    }
-}
+use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
 
 /// Syncs every group's To-Do list and Timeline with the shared calendar every few minutes.
 fn start_calendar_sync(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
+        let mut minute = 0u32;
         loop {
             tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+            minute += 1;
+            // Every minute while someone is looking, every five from the tray.
+            if minute % 5 != 0 && !background::in_view(&app) {
+                continue;
+            }
             let state = app.state::<commands::AppState>();
             let mut changed = false;
             for g in state.store.list() {
@@ -54,6 +51,13 @@ fn start_calendar_sync(app: AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // First: opening the app again shows the one already in the tray, instead of a second
+        // copy that would send every notification twice.
+        .plugin(tauri_plugin_single_instance::init(|app, args, _| {
+            if !args.iter().any(|a| a == background::HIDDEN_ARG) {
+                background::show_main(app);
+            }
+        }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
@@ -62,61 +66,25 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
-            Some(vec!["--hidden"]),
+            Some(vec![background::HIDDEN_ARG]),
         ))
         .setup(|app| {
             let root = app.path().app_data_dir()?;
+            app.manage(background::Background::default());
             app.manage(commands::AppState { store: groups::GroupStore::new(root) });
             metrics::start_background_refresh(app.handle().clone());
             start_calendar_sync(app.handle().clone());
             publish::start_background_publish(app.handle().clone());
             reminders::start(app.handle().clone());
 
-            // Menu bar (macOS) / system tray (Windows) icon: one click opens the app.
-            let open = MenuItem::with_id(app, "open", "Open Daily Dose", true, None::<&str>)?;
-            let new_post = MenuItem::with_id(app, "new-post", "New post…", true, None::<&str>)?;
-            let todos = MenuItem::with_id(app, "todos", "Today's To-Dos", true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&open, &new_post, &todos, &quit])?;
-            TrayIconBuilder::with_id("main")
-                .icon(app.default_window_icon().cloned().expect("app icon"))
-                .tooltip("Daily Dose")
-                .menu(&menu)
-                .show_menu_on_left_click(false)
-                .on_menu_event(|app, event| match event.id().as_ref() {
-                    "quit" => app.exit(0),
-                    "new-post" => {
-                        show_main(app);
-                        let _ = app.emit("navigate", "new-post");
-                    }
-                    "todos" => {
-                        show_main(app);
-                        let _ = app.emit("navigate", "todo");
-                    }
-                    _ => show_main(app),
-                })
-                .on_tray_icon_event(|tray, event| {
-                    if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
-                        show_main(tray.app_handle());
-                    }
-                })
-                .build(app)?;
-
-            // Started at login: stay in the tray until someone opens it.
-            if std::env::args().any(|a| a == "--hidden") {
-                if let Some(w) = app.get_webview_window("main") {
-                    let _ = w.hide();
-                }
-            }
+            background::setup(app)?;
             Ok(())
         })
         .on_window_event(|window, event| {
             // Closing the window keeps the app in the tray so reminders and refreshes keep running.
             if let WindowEvent::CloseRequested { api, .. } = event {
-                if window.label() == "main" {
-                    api.prevent_close();
-                    let _ = window.hide();
-                }
+                api.prevent_close();
+                background::closed(window);
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -140,7 +108,12 @@ pub fn run() {
             commands::retried_posts,
             commands::account_analytics,
             commands::post_analytics,
-            commands::show_window,
+            background::take_destination,
+            background::rest_window,
+            background::set_shortcut,
+            reminders::notification_settings,
+            reminders::save_notification_settings,
+            reminders::test_notification,
             planner::list_todos,
             planner::save_todo,
             planner::link_post,
@@ -180,6 +153,14 @@ pub fn run() {
             invite::accept_invite,
             policy::accept_policy,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while running tauri application")
+        .run(|_app, event| match event {
+            // No window left isn't a reason to stop: only Quit (or an update's restart) is.
+            RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
+            // Clicking the Dock or Finder icon while it's in the menu bar.
+            #[cfg(target_os = "macos")]
+            RunEvent::Reopen { .. } => background::show_main(_app),
+            _ => {}
+        });
 }
