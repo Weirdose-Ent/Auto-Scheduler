@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, Group, PostTable, Team } from "../api";
 import { bestTimeGrid, Platform, platformOf, scoreWord, topSlots } from "../lib/bestTimes";
+import { useKept } from "../lib/kept";
 import { inProject, postProjectId } from "../lib/team";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -15,8 +16,40 @@ const PLATFORMS: [Platform, string][] = [
 
 export const hourLabel = (h: number) => new Date(2000, 0, 1, h).toLocaleTimeString(undefined, { hour: "numeric" });
 
-// Saved per group for the session, so moving between screens shows the grid at once.
-const cache = new Map<string, PostTable>();
+type Linked = { postId?: string | null; project?: string | null }[];
+
+const tableKey = (groupId: string) => `${groupId}:metrics:90`;
+const ALL: Platform = "all";
+
+/** Post numbers saved on this computer, so this answers at once; no spinner, no flash. */
+function useBestTable(groupId: string) {
+  const [table, setTable] = useKept<PostTable>(tableKey(groupId));
+  useEffect(() => {
+    api
+      .postMetricsTable(groupId, 90)
+      .then(setTable)
+      .catch(() => {});
+  }, [groupId, setTable]);
+  return table;
+}
+
+function useGrid(table: PostTable | undefined, team: Team | null, project: string, linked: Linked, platform: Platform) {
+  return useMemo(() => {
+    const labels = table?.labels ?? [];
+    const viewKey = labels.find((l) => /^views?$/i.test(l)) ?? labels.find((l) => /view|impression|play/i.test(l));
+    const rows = (table?.rows ?? [])
+      .filter((r) => inProject(project, postProjectId(team, r.postId, linked)))
+      .filter((r) => viewKey && typeof r.metrics[viewKey] === "number")
+      .map((r) => ({ published: r.published, accountId: r.accountId, platform: r.platform, views: r.metrics[viewKey!] }));
+    return bestTimeGrid(rows, platform);
+  }, [table, platform, project, team, linked]);
+}
+
+/** The best hour of each weekday (0 = Monday), for the quiet lines in the week. */
+export function useBestHours(groupId: string, team: Team | null, project: string, linked: Linked) {
+  const grid = useGrid(useBestTable(groupId), team, project, linked, ALL);
+  return useMemo(() => grid.score.map((row) => row.indexOf(Math.max(...row))), [grid]);
+}
 
 /** Day-by-hour heatmap of when posts do best, for the Schedule. */
 export default function BestTimes({
@@ -29,36 +62,17 @@ export default function BestTimes({
   group: Group;
   team: Team | null;
   project: string;
-  linked: { postId?: string | null; project?: string | null }[];
+  linked: Linked;
   /** day 0 = Monday */
   onPick: (day: number, hour: number) => void;
 }) {
-  const [table, setTable] = useState<PostTable | null>(cache.get(group.id) ?? null);
+  const table = useBestTable(group.id);
   const [platform, setPlatform] = useState<Platform>(() => (localStorage.getItem("bestTimes.platform") as Platform) || "all");
   const [hover, setHover] = useState<{ day: number; hour: number } | null>(null);
 
-  useEffect(() => {
-    // Saved on this computer, so this answers at once; no spinner, no flash.
-    api
-      .postMetricsTable(group.id, 90)
-      .then((t) => {
-        cache.set(group.id, t);
-        setTable(t);
-      })
-      .catch(() => setTable((cur) => cur ?? { labels: [], rows: [] }));
-  }, [group.id]);
-
   useEffect(() => localStorage.setItem("bestTimes.platform", platform), [platform]);
 
-  const grid = useMemo(() => {
-    const labels = table?.labels ?? [];
-    const viewKey = labels.find((l) => /^views?$/i.test(l)) ?? labels.find((l) => /view|impression|play/i.test(l));
-    const rows = (table?.rows ?? [])
-      .filter((r) => inProject(project, postProjectId(team, r.postId, linked)))
-      .filter((r) => viewKey && typeof r.metrics[viewKey] === "number")
-      .map((r) => ({ published: r.published, accountId: r.accountId, platform: r.platform, views: r.metrics[viewKey!] }));
-    return bestTimeGrid(rows, platform);
-  }, [table, platform, project, team, linked]);
+  const grid = useGrid(table, team, project, linked, platform);
 
   const top = topSlots(grid);
   const counts = useMemo(() => {
@@ -74,16 +88,7 @@ export default function BestTimes({
   return (
     <div className="best-times">
       <div className="best-head">
-        <div>
-          <h2>Best time to post</h2>
-          <p className="muted">
-            {grid.source === "blend"
-              ? `From ${grid.used} of your posts in the last 90 days, blended with a general guide.`
-              : grid.used > 0
-                ? `General guide for now. It switches to your own numbers once ${platform === "all" ? "this group has" : "this platform has"} 8 posts with views (${grid.used} so far).`
-                : "General guide for now. It learns from your own posts once they have views."}
-          </p>
-        </div>
+        <h2>Best time to post</h2>
         <div className="segmented" role="tablist" aria-label="Platform">
           {PLATFORMS.map(([id, label]) => (
             <button
@@ -164,7 +169,6 @@ export default function BestTimes({
             <span className="heat-ramp" />
             <span className="muted">Better</span>
           </div>
-          <p className="muted small">A dot marks a slot you have posted in. Times are this computer's time.</p>
         </aside>
       </div>
     </div>

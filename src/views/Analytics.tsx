@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
 import { api, Account, AnalyticsSeries, Group, OverviewItem, platformName } from "../api";
+import { useKept } from "../lib/kept";
+import { overviewKey } from "../lib/warm";
+import TopBar from "./TopBar";
 import PostsTable from "./PostsTable";
 import Graphs from "./Graphs";
 
@@ -35,10 +38,12 @@ function Sparkline({ values }: { values: number[] }) {
 }
 
 export default function Analytics({ group }: { group: Group }) {
-  const [accounts, setAccounts] = useState<Account[]>([]);
-  const [accountId, setAccountId] = useState<string | null>(null);
+  const [savedAccounts, setAccounts] = useKept<Account[]>(`${group.id}:accounts`);
+  const accounts = savedAccounts ?? [];
+  const [accountId, setAccountId] = useState<string | null>(savedAccounts?.[0]?.id ?? null);
   const [days, setDays] = useState(30);
-  const [series, setSeries] = useState<AnalyticsSeries[]>([]);
+  const [savedSeries, setSeries] = useKept<AnalyticsSeries[]>(`${group.id}:account:${accountId}:${days}`);
+  const series = savedSeries ?? [];
   const [offline, setOffline] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -47,7 +52,6 @@ export default function Analytics({ group }: { group: Group }) {
   useEffect(() => {
     const apply = (r: { data: Account[] }) => {
       const list = r.data.filter((a) => !a.disabled);
-      if (!list.length) return;
       setAccounts(list);
       setAccountId((cur) => cur ?? list[0]?.id ?? null);
     };
@@ -56,7 +60,7 @@ export default function Analytics({ group }: { group: Group }) {
       .listAccounts(group.id)
       .then(apply)
       .catch((e) => setError(String(e)));
-  }, [group.id]);
+  }, [group.id, setAccounts]);
 
   useEffect(() => {
     if (!accountId) return;
@@ -68,10 +72,10 @@ export default function Analytics({ group }: { group: Group }) {
       .then((r) => {
         if (fresh) return;
         const saved = Array.isArray(r.data) ? r.data : [];
-        setSeries(saved);
-        setLoading(saved.length === 0);
+        if (saved.length) setSeries(saved);
+        setLoading(saved.length === 0 && !series.length);
       })
-      .catch(() => setLoading(true));
+      .catch(() => setLoading(!series.length));
     api
       .accountAnalytics(group.id, accountId, days)
       .then((r) => {
@@ -81,18 +85,13 @@ export default function Analytics({ group }: { group: Group }) {
       })
       .catch((e) => setError(String(e)))
       .finally(() => setLoading(false));
-  }, [group.id, accountId, days]);
+  }, [group.id, accountId, days, setSeries]);
 
   const account = accounts.find((a) => a.id === accountId);
 
   return (
     <section>
-      <header className="view-head">
-        <div>
-          <h1>Analytics</h1>
-          <p className="muted">{group.name}</p>
-        </div>
-        <div className="row">
+      <TopBar title="Analytics">
           <div className="segmented" role="tablist">
             {(
               [
@@ -115,8 +114,7 @@ export default function Analytics({ group }: { group: Group }) {
               </button>
             ))}
           </div>
-        </div>
-      </header>
+      </TopBar>
 
       <div className="banner info consistency" role="note">
         <strong>Numbers can be inconsistent with the platform.</strong> Use them for trends and comparisons, and the platform's
@@ -134,14 +132,14 @@ export default function Analytics({ group }: { group: Group }) {
             {platformName(a.identifier)} · {a.name}
           </button>
         ))}
-        {accounts.length === 0 && <span className="muted">No accounts connected to this group in Postiz.</span>}
+        {savedAccounts && accounts.length === 0 && <span className="muted">No accounts connected to this group in Postiz.</span>}
       </div>
 
       {offline && <div className="banner warn">Showing the last saved numbers. {offline}</div>}
       {error && <div className="banner error">{error}</div>}
 
       {loading && <p className="muted">Loading…</p>}
-      {!loading && account && series.length === 0 && !error && (
+      {!loading && account && savedSeries && series.length === 0 && !error && (
         <div className="empty">
           <h2>No numbers yet</h2>
           <p>Postiz hasn't returned analytics for {account.name} over the last {days} days.</p>
@@ -179,7 +177,7 @@ export default function Analytics({ group }: { group: Group }) {
 
 /** Every account and platform in the group added together, from the saved history (instant). */
 function Overview({ group, days }: { group: Group; days: number }) {
-  const [items, setItems] = useState<OverviewItem[] | null>(null);
+  const [items, setItems] = useKept<OverviewItem[]>(overviewKey(group.id, days));
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 

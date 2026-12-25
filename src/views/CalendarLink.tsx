@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { api, Group } from "../api";
+import { ask } from "../lib/ask";
 import { loadTeam } from "../lib/team";
 
 /** "Add to my calendar": a read-only link for Apple Calendar, Google Calendar or Outlook. */
@@ -21,7 +22,7 @@ export default function CalendarLink({ group }: { group: Group }) {
   async function make(reset = false) {
     setError(null);
     setCopied(false);
-    if (reset && !confirm("Make a new link? The old one stops working, so anyone using it has to add the new one.")) return;
+    if (reset && !(await ask({ title: "Make a new link?", body: "The old one stops working, so anyone using it has to add the new one.", yes: "Make a new link", danger: true }))) return;
     try {
       setLink(await api.calendarLink(group.id, reset));
       loadTeam(group.id).catch(() => {});

@@ -1,3 +1,4 @@
+import { Select } from "./Menu";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, CaptionStyle, FontFamily, Group } from "../api";
 
@@ -60,43 +61,28 @@ function FontPicker({ fonts, spec, onChange }: { fonts: FontFamily[]; spec: Line
     <>
       <label className="field ed-field">
         <span>Font</span>
-        <select
+        <Select
           value={fam?.family ?? spec.font ?? ""}
-          onChange={(e) => {
-            const f = fonts.find((x) => x.family === e.target.value);
+          onChange={(v) => {
+            const f = fonts.find((x) => x.family === v);
             const keep = f?.styles.includes(spec.weight ?? "") ? spec.weight : f?.styles.find((s) => !/italic/i.test(s)) ?? f?.styles[0];
-            onChange({ ...spec, font: e.target.value, weight: keep });
+            onChange({ ...spec, font: v, weight: keep });
           }}
-        >
-          {!fam && spec.font && <option value={spec.font}>{spec.font} (not on this computer)</option>}
-          <optgroup label="Comes with the app (free)">
-            {ours.map((f) => (
-              <option key={f.family} value={f.family}>
-                {f.family}
-              </option>
-            ))}
-          </optgroup>
-          {mine.length > 0 && (
-            <optgroup label="On this computer">
-              {mine.map((f) => (
-                <option key={f.family} value={f.family}>
-                  {f.family}
-                </option>
-              ))}
-            </optgroup>
-          )}
-        </select>
+          options={[
+            ...(!fam && spec.font ? [{ value: spec.font, label: `${spec.font} (not on this computer)` }] : []),
+            ...ours.map((f) => ({ value: f.family, label: f.family, group: "Comes with the app (free)" })),
+            ...mine.map((f) => ({ value: f.family, label: f.family, group: "On this computer" })),
+          ]}
+        />
       </label>
       <label className="field ed-field">
         <span>Weight</span>
-        <select value={spec.weight ?? weights[0] ?? ""} onChange={(e) => onChange({ ...spec, weight: e.target.value })} disabled={weights.length < 2}>
-          {weights.length === 0 && <option value="">Regular</option>}
-          {weights.map((w) => (
-            <option key={w} value={w}>
-              {w}
-            </option>
-          ))}
-        </select>
+        <Select
+          value={spec.weight ?? weights[0] ?? ""}
+          onChange={(v) => onChange({ ...spec, weight: v })}
+          disabled={weights.length < 2}
+          options={weights.length ? weights.map((w) => ({ value: w, label: w })) : [{ value: "", label: "Regular" }]}
+        />
       </label>
     </>
   );
@@ -271,13 +257,7 @@ export default function CaptionStyleEditor({
                 <Num label="Size" value={style.size ?? 90} min={36} max={240} onChange={(v) => set({ size: v })} unit="px" />
                 <label className="field ed-field">
                   <span>Letters</span>
-                  <select value={style.case ?? "as-is"} onChange={(e) => set({ case: e.target.value })}>
-                    {CASES.map(([v, l]) => (
-                      <option key={v} value={v}>
-                        {l}
-                      </option>
-                    ))}
-                  </select>
+                  <Select value={style.case ?? "as-is"} onChange={(v) => set({ case: v })} options={CASES.map(([value, label]) => ({ value, label }))} />
                 </label>
                 <Num label="Letter spacing" value={style.tracking ?? 0} min={-4} max={20} onChange={(v) => set({ tracking: v })} />
                 <label className="check ed-check">
@@ -294,7 +274,6 @@ export default function CaptionStyleEditor({
 
           {isBlock && (
             <Section title="Rows" hint={textHint} open>
-              <small className="muted">Each row has its own font.</small>
               {lines.map((l, i) => (
                 <div className="ed-grid ed-row" key={i}>
                   <FontPicker fonts={fonts} spec={l} onChange={(s) => set({ lines: lines.map((x, j) => (j === i ? { ...x, font: s.font, weight: s.weight } : x)) })} />
@@ -302,13 +281,11 @@ export default function CaptionStyleEditor({
                   <Colour label="Colour" value={l.color ?? style.color ?? "#FFFFFF"} onChange={(v) => set({ lines: lines.map((x, j) => (j === i ? { ...x, color: v } : x)) })} />
                   <label className="field ed-field">
                     <span>Letters</span>
-                    <select value={l.case ?? "as-is"} onChange={(e) => set({ lines: lines.map((x, j) => (j === i ? { ...x, case: e.target.value } : x)) })}>
-                      {CASES.map(([v, t]) => (
-                        <option key={v} value={v}>
-                          {t}
-                        </option>
-                      ))}
-                    </select>
+                    <Select
+                      value={l.case ?? "as-is"}
+                      onChange={(v) => set({ lines: lines.map((x, j) => (j === i ? { ...x, case: v } : x)) })}
+                      options={CASES.map(([value, label]) => ({ value, label }))}
+                    />
                   </label>
                   {lines.length > 1 && (
                     <button className="link" onClick={() => set({ lines: lines.filter((_, j) => j !== i) })}>
@@ -330,14 +307,11 @@ export default function CaptionStyleEditor({
               <Num label="Words on screen" value={style.words_per_caption ?? 3} min={1} max={10} onChange={(v) => set({ words_per_caption: v })} />
               <label className="field ed-field">
                 <span>Words per row</span>
-                <select value={String(style.words_per_line ?? 0)} onChange={(e) => set({ words_per_line: Number(e.target.value) || (isBlock ? 2 : 0) })}>
-                  {!isBlock && <option value="0">Automatic</option>}
-                  {[1, 2, 3, 4, 5, 6].map((n) => (
-                    <option key={n} value={n}>
-                      {n}
-                    </option>
-                  ))}
-                </select>
+                <Select
+                  value={String(style.words_per_line ?? 0)}
+                  onChange={(v) => set({ words_per_line: Number(v) || (isBlock ? 2 : 0) })}
+                  options={[...(isBlock ? [] : [{ value: "0", label: "Automatic" }]), ...[1, 2, 3, 4, 5, 6].map((n) => ({ value: String(n), label: String(n) }))]}
+                />
               </label>
               {!isBlock && <Num label="Rows at most" value={style.max_lines ?? 2} min={1} max={4} onChange={(v) => set({ max_lines: v })} />}
               <Num label="Characters at most" value={style.max_chars ?? 0} min={0} max={60} onChange={(v) => set({ max_chars: v })} unit={style.max_chars ? "" : " (no limit)"} />
@@ -349,12 +323,16 @@ export default function CaptionStyleEditor({
               {!isBlock && <Colour label="Text colour" value={style.color ?? "#FFFFFF"} onChange={(v) => set({ color: v, colors_cycle: undefined })} />}
               <label className="field ed-field">
                 <span>Highlight the word being said</span>
-                <select value={hl.mode ?? "none"} onChange={(e) => sub("highlight", { mode: e.target.value, color: hl.color ?? "#FFD60A", text_color: hl.text_color ?? (e.target.value === "box" ? "#111111" : undefined) })}>
-                  <option value="none">No highlight</option>
-                  <option value="color">Change its colour</option>
-                  {!isBlock && <option value="box">Put it on a box</option>}
-                  <option value="karaoke">Karaoke (words to come are dimmed)</option>
-                </select>
+                <Select
+                  value={hl.mode ?? "none"}
+                  onChange={(v) => sub("highlight", { mode: v, color: hl.color ?? "#FFD60A", text_color: hl.text_color ?? (v === "box" ? "#111111" : undefined) })}
+                  options={[
+                    { value: "none", label: "No highlight" },
+                    { value: "color", label: "Change its colour" },
+                    ...(isBlock ? [] : [{ value: "box", label: "Put it on a box" }]),
+                    { value: "karaoke", label: "Karaoke (words to come are dimmed)" },
+                  ]}
+                />
               </label>
               {hl.mode && hl.mode !== "none" && <Colour label={hl.mode === "box" ? "Box colour" : "Highlight colour"} value={hl.color ?? "#FFD60A"} onChange={(v) => sub("highlight", { color: v })} />}
               {hl.mode === "box" && <Colour label="Text on the box" value={hl.text_color ?? "#FFFFFF"} onChange={(v) => sub("highlight", { text_color: v })} />}
@@ -382,18 +360,18 @@ export default function CaptionStyleEditor({
               {!isBlock && (
                 <label className="field ed-field">
                   <span>Card behind the words</span>
-                  <select
+                  <Select
                     value={card}
-                    onChange={(e) => {
-                      const v = e.target.value;
+                    onChange={(v) => {
                       if (v === "none") set({ box: undefined });
                       else set({ box: { color: style.box?.color ?? (v === "rows" ? "#FFFFFF" : "#000000"), opacity: style.box?.opacity ?? (v === "rows" ? 1 : 0.5), radius: v === "rows" ? 10 : 28, pad: v === "rows" ? [22, 14] : [36, 22], per_line: v === "rows" } });
                     }}
-                  >
-                    <option value="none">None</option>
-                    <option value="phrase">One card behind it all</option>
-                    <option value="rows">A tag behind each row</option>
-                  </select>
+                    options={[
+                      { value: "none", label: "None" },
+                      { value: "phrase", label: "One card behind it all" },
+                      { value: "rows", label: "A tag behind each row" },
+                    ]}
+                  />
                 </label>
               )}
               {card !== "none" && !isBlock && (
@@ -433,7 +411,6 @@ export default function CaptionStyleEditor({
                 </>
               )}
             </div>
-            <small className="muted">Captions always stay clear of the TikTok, Reels, Shorts and Facebook buttons.</small>
           </Section>
         </div>
       </div>

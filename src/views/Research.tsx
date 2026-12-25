@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { api, Group, ResearchEntry, ResearchSection, ResearchState } from "../api";
+import TopBar from "./TopBar";
 import { closePick, fresh, loadPicks, newestDay, Picks, reopenPick, sameDay, toggleSaved } from "../lib/researchPicks";
 
 type Tab = ResearchSection | "all" | "saved" | "closed";
@@ -83,10 +84,7 @@ export default function Research({ group, onNavigate }: { group: Group; onNaviga
 
   return (
     <section className="research ww">
-      <header className="ww-head">
-        <h1>What's working</h1>
-        {feed && <p className="muted">Updated {when(feed.updated)}</p>}
-      </header>
+      <TopBar title="What's working" note={feed && <span className="view-note">Updated {when(feed.updated)}</span>} />
 
       {state && !state.enabled && !feed && (
         <div className="empty">

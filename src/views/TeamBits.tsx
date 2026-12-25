@@ -1,4 +1,5 @@
 import { Person, Team } from "../api";
+import { Select } from "./Menu";
 import { colourVar, openProjects, personFor, useProjectFilter, useTeam } from "../lib/team";
 
 /** A person's colour with their initial; the name shows on hover and to screen readers. */
@@ -51,25 +52,18 @@ export function ProjectFilter({ groupId, onManage }: { groupId: string; onManage
   const projects = openProjects(team);
   const archived = (team?.projects ?? []).filter((p) => p.archived && p.id === filter);
   return (
-    <label className="project-filter" title="Show one project">
-      <span className="sr-only">Project</span>
-      <select
-        value={filter}
-        onChange={(e) => {
-          if (e.target.value === "__manage") onManage();
-          else setFilter(e.target.value);
-        }}
-      >
-        <option value="">All projects</option>
-        {[...projects, ...archived].map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.name}
-          </option>
-        ))}
-        {projects.length > 0 && <option value="none">No project</option>}
-        <option value="__manage">{projects.length ? "Edit projects…" : "Add a project…"}</option>
-      </select>
-    </label>
+    <Select
+      className="project-filter"
+      label="Project"
+      value={filter}
+      onChange={(v) => (v === "__manage" ? onManage() : setFilter(v))}
+      options={[
+        { value: "", label: "All projects" },
+        ...[...projects, ...archived].map((p) => ({ value: p.id, label: p.name })),
+        ...(projects.length > 0 ? [{ value: "none", label: "No project" }] : []),
+        { value: "__manage", label: projects.length ? "Edit projects…" : "Add a project…" },
+      ]}
+    />
   );
 }
 
@@ -78,13 +72,10 @@ export function ProjectSelect({ team, value, onChange }: { team: Team | null; va
   const projects = openProjects(team);
   const gone = value && !projects.some((p) => p.id === value) ? team?.projects.find((p) => p.id === value) : undefined;
   return (
-    <select value={value ?? ""} onChange={(e) => onChange(e.target.value || null)}>
-      <option value="">No project</option>
-      {[...projects, ...(gone ? [gone] : [])].map((p) => (
-        <option key={p.id} value={p.id}>
-          {p.name}
-        </option>
-      ))}
-    </select>
+    <Select
+      value={value ?? ""}
+      onChange={(v) => onChange(v || null)}
+      options={[{ value: "", label: "No project" }, ...[...projects, ...(gone ? [gone] : [])].map((p) => ({ value: p.id, label: p.name }))]}
+    />
   );
 }

@@ -1,3 +1,4 @@
+import { ask } from "../lib/ask";
 import { useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { api, Group } from "../api";
@@ -16,7 +17,7 @@ export default function PlatformAccess({ group }: { group: Group }) {
     const name = platform === "youtube" ? "YouTube" : "TikTok";
     setMsg(null);
     setError(null);
-    if (!confirm(`Delete the ${name} numbers Daily Dose saved for ${group.name} on this computer? Nothing on ${name} is deleted.`)) return;
+    if (!(await ask({ title: `Delete saved ${name} numbers?`, body: `This clears what Daily Dose saved for ${group.name} on this computer. Nothing on ${name} is deleted.`, yes: "Delete", danger: true }))) return;
     try {
       const r = await api.deletePlatformData(group.id, platform);
       setMsg(

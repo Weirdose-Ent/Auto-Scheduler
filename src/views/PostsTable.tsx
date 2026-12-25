@@ -2,12 +2,14 @@ import { useCallback, useEffect, useState } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { api, Group, platformName, PostTable } from "../api";
+import { useKept } from "../lib/kept";
+import { Select } from "./Menu";
 
 const fmt = (n?: number) => (n == null ? "–" : n.toLocaleString(undefined, { maximumFractionDigits: 1 }));
 
 /** Per-post numbers saved on this computer (refreshed every few hours), sortable, with CSV export. */
 export default function PostsTable({ group, days }: { group: Group; days: number }) {
-  const [table, setTable] = useState<PostTable | null>(null);
+  const [table, setTable] = useKept<PostTable>(`${group.id}:metrics:${days}`);
   const [platform, setPlatform] = useState("");
   const [account, setAccount] = useState("");
   const [sortBy, setSortBy] = useState<string>("published");
@@ -21,7 +23,7 @@ export default function PostsTable({ group, days }: { group: Group; days: number
     } catch (e) {
       setMsg({ kind: "error", text: String(e) });
     }
-  }, [group.id, days]);
+  }, [group.id, days, setTable]);
 
   useEffect(() => {
     load();
@@ -80,29 +82,21 @@ export default function PostsTable({ group, days }: { group: Group; days: number
   return (
     <div>
       <div className="row table-tools">
-        <select
+        <Select
+          label="Platform"
           value={platform}
-          onChange={(e) => {
-            setPlatform(e.target.value);
+          onChange={(v) => {
+            setPlatform(v);
             setAccount("");
           }}
-          style={{ width: "auto" }}
-        >
-          <option value="">All platforms</option>
-          {platforms.map((p) => (
-            <option key={p} value={p}>
-              {platformName(p)}
-            </option>
-          ))}
-        </select>
-        <select value={account} onChange={(e) => setAccount(e.target.value)} style={{ width: "auto" }}>
-          <option value="">All accounts</option>
-          {accounts.map(([id, name]) => (
-            <option key={id} value={id}>
-              {name}
-            </option>
-          ))}
-        </select>
+          options={[{ value: "", label: "All platforms" }, ...platforms.map((p) => ({ value: p, label: platformName(p) }))]}
+        />
+        <Select
+          label="Account"
+          value={account}
+          onChange={setAccount}
+          options={[{ value: "", label: "All accounts" }, ...accounts.map(([id, name]) => ({ value: id, label: name ?? id }))]}
+        />
         <span className="muted">
           {table?.refreshedAt ? `Updated ${new Date(table.refreshedAt).toLocaleString()}` : "Not refreshed yet"} · refreshes every 6 hours
           while the app is open
@@ -115,14 +109,14 @@ export default function PostsTable({ group, days }: { group: Group; days: number
         </button>
       </div>
       {msg && <div className={`banner ${msg.kind}`}>{msg.text}</div>}
-      {rows.length === 0 ? (
+      {!table ? null : rows.length === 0 ? (
         <div className="empty">
           <h2>No posted shorts yet</h2>
           <p>Posts published through Postiz in the last {days} days show here after a refresh.</p>
         </div>
       ) : (
         <>
-        {!table!.labels.includes("Hook score") && (
+        {!table.labels.includes("Hook score") && (
           <p className="note">
             Hook score: not enough data yet. It needs skip-rate numbers for at least 5 shorts on an account (add a Meta token in
             Settings for Instagram).
