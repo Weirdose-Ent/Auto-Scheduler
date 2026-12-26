@@ -285,7 +285,8 @@ fn mark_retried(state: &AppState, group_id: &str, post_id: &str) -> Result<(), S
 pub async fn upload_media(state: State<'_, AppState>, group_id: String, path: String, local_server: Option<String>) -> Result<Media, String> {
     let group = state.store.get(&group_id)?;
     let size = tokio::fs::metadata(&path).await.map_err(|e| format!("Can't read the file: {e}"))?.len();
-    let server = upload_server(&group.server, local_server.as_deref(), size)?;
+    // Our own server has no 100 MB limit in front of it, unlike the team's Cloudflare tunnel.
+    let server = if crate::hosted::is_hosted(&group.server) { &group.server } else { upload_server(&group.server, local_server.as_deref(), size)? };
     let client = PostizClient::new(server, &groups::get_api_key(&group_id)?);
     client.upload(std::path::Path::new(&path)).await.map_err(|e| e.to_string())
 }

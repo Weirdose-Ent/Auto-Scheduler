@@ -1,0 +1,12 @@
+# The only two public addresses. Caddy gets their HTTPS certificates itself.
+{$API_DOMAIN} {
+	reverse_proxy gateway:8080
+}
+
+{$POSTIZ_DOMAIN} {
+	# Customers sign in to platforms through this address and platforms fetch videos from it.
+	# Creating customers and posting only ever happen through the gateway, inside the server.
+	@private path /api/public /api/public/* /api/enterprise /api/enterprise/*
+	respond @private 404
+	reverse_proxy postiz:5000
+}
