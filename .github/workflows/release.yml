@@ -29,6 +29,7 @@ jobs:
       contents: write
     outputs:
       tag: ${{ steps.bump.outputs.tag }}
+      release_id: ${{ steps.draft.outputs.id }}
     steps:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: 22 }
@@ -65,6 +66,19 @@ jobs:
           git tag "v$v"
           git push origin main "v$v"
           echo "tag=v$v" >> "$GITHUB_OUTPUT"
+      # Both builds upload to this hidden draft. The "publish" job makes it public once
+      # both are in, so the team never gets a release with the Mac or Windows half missing.
+      - name: Create the draft release
+        id: draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.bump.outputs.tag }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          set -euo pipefail
+          id=$(gh api -X POST "repos/$GITHUB_REPOSITORY/releases" \
+            -f tag_name="$TAG" -f name="Daily Dose $TAG" -f body="$NOTES" -F draft=true --jq .id)
+          echo "id=$id" >> "$GITHUB_OUTPUT"
 
   build:
     needs: version
@@ -75,7 +89,9 @@ jobs:
       matrix:
         include:
           # Intel runner (more often free than Apple-chip); builds one universal app.
-          - platform: macos-15-intel
+          # If it is cancelled as "not acquired by Runner", GitHub had no free Mac: use
+          # "Re-run failed jobs" on the same run. Don't start a new release.
+          - platform: macos-26-intel
             args: --target universal-apple-darwin
           - platform: windows-latest
             args: ""
@@ -102,10 +118,8 @@ jobs:
           # tauri.release.conf.json switches on the signed update files.
           args: --config src-tauri/tauri.release.conf.json ${{ matrix.args }}
           tagName: ${{ needs.version.outputs.tag }}
-          releaseName: "Daily Dose ${{ needs.version.outputs.tag }}"
+          releaseId: ${{ needs.version.outputs.release_id }}
           releaseBody: ${{ inputs.notes }}
-          releaseDraft: false
-          prerelease: false
           # latest.json is the file installed apps read to find the new version.
           includeUpdaterJson: true
       - name: Check the Mac app runs on Intel and Apple-chip Macs
@@ -121,3 +135,24 @@ jobs:
           echo "::notice::$bin holds: $archs"
           [[ " $archs " == *" x86_64 "* ]] || { echo "::error::Mac app has no Intel (x86_64) code"; exit 1; }
           [[ " $archs " == *" arm64 "* ]] || { echo "::error::Mac app has no Apple-chip (arm64) code"; exit 1; }
+
+  publish:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check both halves are there, then publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: repos/${{ github.repository }}/releases/${{ needs.version.outputs.release_id }}
+        run: |
+          set -euo pipefail
+          asset=$(gh api "$RELEASE" --jq '.assets[] | select(.name == "latest.json") | .url')
+          [[ -n "$asset" ]] || { echo "::error::The release has no latest.json, so apps could not update."; exit 1; }
+          gh api -H "Accept: application/octet-stream" "$asset" > latest.json
+          for platform in darwin-aarch64 darwin-x86_64 windows-x86_64; do
+            jq -e --arg p "$platform" '.platforms[$p].url' latest.json > /dev/null \
+              || { echo "::error::latest.json has no $platform update. Not publishing."; exit 1; }
+          done
+          gh api -X PATCH "$RELEASE" -F draft=false -f make_latest=true --jq .html_url

@@ -1,0 +1,69 @@
+name: Add the Mac app to a release
+
+# For a release that went out with Windows only because GitHub had no free Mac machine
+# (v0.8.0, 27 Dec 2026). Builds the Mac app from that release's own code, signs it and
+# adds it to the same release. The version number stays the same.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release that is missing its Mac app"
+        type: string
+        default: "v0.8.0"
+      notes:
+        description: "What's new (shown to people when they update)"
+        type: string
+        default: "Quality of life and accessibility changes."
+
+# Shared with "Release a new version", so the two never write to a release at once.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  mac:
+    runs-on: macos-26-intel
+    permissions:
+      contents: write
+    steps:
+      - name: Check the release exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq .html_url
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { ref: "refs/tags/${{ inputs.tag }}" }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version: 22, cache: npm }
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with: { workspaces: "src-tauri -> target" }
+      - run: npm ci
+      - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Signs the update files so installed apps only accept updates made by us.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          # tauri.release.conf.json switches on the signed update files.
+          args: --config src-tauri/tauri.release.conf.json --target universal-apple-darwin
+          tagName: ${{ inputs.tag }}
+          releaseBody: ${{ inputs.notes }}
+          # latest.json is the file installed apps read to find the new version.
+          includeUpdaterJson: true
+      - name: Check the Mac app runs on Intel and Apple-chip Macs
+        shell: bash
+        run: |
+          # The app must work on Intel Macs. Fail the build unless the app holds both kinds of code.
+          app=$(find src-tauri/target -type d -path "*/release/bundle/macos/*.app" -prune | head -1)
+          [[ -n "$app" ]] || { echo "::error::No Mac app found under src-tauri/target"; find src-tauri/target -maxdepth 4 -type d -name bundle; exit 1; }
+          exe=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$app/Contents/Info.plist") || { echo "::error::Could not read $app/Contents/Info.plist"; exit 1; }
+          bin="$app/Contents/MacOS/$exe"
+          archs=$(lipo -archs "$bin") || { echo "::error::lipo could not read $bin"; ls -la "$app/Contents/MacOS"; exit 1; }
+          echo "::notice::$bin holds: $archs"
+          [[ " $archs " == *" x86_64 "* ]] || { echo "::error::Mac app has no Intel (x86_64) code"; exit 1; }
+          [[ " $archs " == *" arm64 "* ]] || { echo "::error::Mac app has no Apple-chip (arm64) code"; exit 1; }
