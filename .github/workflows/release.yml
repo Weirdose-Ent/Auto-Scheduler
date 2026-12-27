@@ -91,7 +91,7 @@ jobs:
           # Intel runner (more often free than Apple-chip); builds one universal app.
           # If it is cancelled as "not acquired by Runner", GitHub had no free Mac: use
           # "Re-run failed jobs" on the same run. Don't start a new release.
-          - platform: macos-15-intel
+          - platform: macos-26-intel
             args: --target universal-apple-darwin
           - platform: windows-latest
             args: ""

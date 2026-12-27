@@ -16,7 +16,9 @@ Installed copies of the app update themselves. Nobody needs to visit GitHub.
 3. Pick **patch** (fixes) or **minor** (new features) and write a line about what's new.
 4. About 15–25 minutes later the release is live and every app picks it up.
 
-Nothing goes out until the Mac and Windows builds are both finished. If the Mac build says "not acquired by Runner", GitHub had no free Mac machine (common from about 14:00 to 24:00 UTC). Open that run and press **Re-run failed jobs**. Don't start a new release, because that bumps the version again.
+Nothing goes out until the Mac and Windows builds are both finished. If the Mac build says "not acquired by Runner", GitHub had no free Mac machine. Open that run and press **Re-run failed jobs**. Don't start a new release, because that bumps the version again.
+
+If a release is already public without its Mac app (as v0.8.0 was), run **Actions → "Add the Mac app to a release"** with that version's tag.
 
 That workflow bumps the version, builds Mac + Windows, signs the update files and publishes a GitHub Release with `latest.json`, the file the apps read.
 
