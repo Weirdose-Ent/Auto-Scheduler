@@ -1,0 +1,16 @@
+# Temporary: finds which Mac machines GitHub can give us right now. No secrets, no write access.
+name: Mac machine probe
+on:
+  push:
+    branches: [claude/project-thread-dxpndc]
+permissions: {}
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [macos-26-intel, macos-26, macos-15]
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 3
+    steps:
+      - run: uname -m && sw_vers && xcodebuild -version
