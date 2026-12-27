@@ -876,3 +876,9 @@ button.todo-chip:hover:not(:disabled) { box-shadow: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after, ::backdrop { animation: none !important; transition: none !important; }
 }
+
+/* Groups hosted by Daily Dose (Hosted.tsx) */
+.panel.join > .segmented { margin-bottom: 4px; }
+.hosted-list { list-style: none; margin: 4px 0 12px; padding: 0; }
+.hosted-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.hosted-connect { flex-wrap: wrap; margin-bottom: 8px; }

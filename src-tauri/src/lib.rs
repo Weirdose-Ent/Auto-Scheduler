@@ -5,6 +5,7 @@ mod feed;
 mod commands;
 mod edit;
 mod groups;
+mod hosted;
 mod invite;
 mod metrics;
 mod planner;
@@ -151,6 +152,13 @@ pub fn run() {
             policy::policy_status,
             invite::create_invite,
             invite::accept_invite,
+            hosted::hosted_url,
+            hosted::hosted_host,
+            hosted::hosted_join,
+            hosted::hosted_group,
+            hosted::hosted_invite,
+            hosted::hosted_remove_person,
+            hosted::hosted_connect,
             policy::accept_policy,
         ])
         .build(tauri::generate_context!())

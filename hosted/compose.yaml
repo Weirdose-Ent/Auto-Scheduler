@@ -1,0 +1,169 @@
+name: daily-dose
+
+services:
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?}
+      POSTIZ_DOMAIN: ${POSTIZ_DOMAIN:?}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    networks: [front]
+    depends_on:
+      gateway: { condition: service_healthy }
+
+  gateway:
+    build: ./gateway
+    restart: unless-stopped
+    environment:
+      GATEWAY_KEY: ${GATEWAY_KEY:?}
+      POSTIZ_URL: http://postiz:5000/api
+      POSTIZ_JWT_SECRET: ${POSTIZ_JWT_SECRET:?}
+      RADICALE_URL: http://radicale:5232
+      PUBLIC_URL: https://${API_DOMAIN:?}
+      TRUST_PROXY: "1"
+    volumes: ["gateway-data:/data"]
+    networks: [front, sync]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # Only the gateway shares a network with this. It believes whoever it's told is asking.
+  radicale:
+    build: ./radicale
+    restart: unless-stopped
+    volumes: ["radicale-data:/data"]
+    networks: [sync]
+
+  postiz:
+    image: ghcr.io/gitroomhq/postiz-app:v2.31.0
+    restart: unless-stopped
+    environment:
+      MAIN_URL: https://${POSTIZ_DOMAIN:?}
+      FRONTEND_URL: https://${POSTIZ_DOMAIN:?}
+      NEXT_PUBLIC_BACKEND_URL: https://${POSTIZ_DOMAIN:?}/api
+      BACKEND_INTERNAL_URL: http://localhost:3000
+      JWT_SECRET: ${POSTIZ_JWT_SECRET:?}
+      DATABASE_URL: postgresql://postiz:${POSTIZ_DB_PASSWORD:?}@postiz-db:5432/postiz
+      REDIS_URL: redis://redis:6379
+      TEMPORAL_ADDRESS: temporal:7233
+      IS_GENERAL: "true"
+      DISABLE_REGISTRATION: "true"
+      ENCRYPTION_PROVIDER: local
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?}
+      API_LIMIT: "1000"
+      STORAGE_PROVIDER: local
+      UPLOAD_DIRECTORY: /uploads
+      NEXT_PUBLIC_UPLOAD_DIRECTORY: /uploads
+      FACEBOOK_APP_ID: ${FACEBOOK_APP_ID:-}
+      FACEBOOK_APP_SECRET: ${FACEBOOK_APP_SECRET:-}
+      YOUTUBE_CLIENT_ID: ${YOUTUBE_CLIENT_ID:-}
+      YOUTUBE_CLIENT_SECRET: ${YOUTUBE_CLIENT_SECRET:-}
+      TIKTOK_CLIENT_ID: ${TIKTOK_CLIENT_ID:-}
+      TIKTOK_CLIENT_SECRET: ${TIKTOK_CLIENT_SECRET:-}
+    volumes:
+      - postiz-config:/config
+      - postiz-uploads:/uploads
+    networks: [front, back]
+    depends_on:
+      postiz-db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      temporal: { condition: service_started }
+
+  postiz-db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postiz
+      POSTGRES_DB: postiz
+      POSTGRES_PASSWORD: ${POSTIZ_DB_PASSWORD:?}
+    volumes: ["postiz-db:/var/lib/postgresql/data"]
+    networks: [back]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postiz -d postiz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7.2
+    restart: unless-stopped
+    volumes: ["redis-data:/data"]
+    networks: [back]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Temporal holds Postiz's queue of scheduled posts, so its data is kept and backed up too.
+  temporal:
+    image: temporalio/auto-setup:1.28.1
+    restart: unless-stopped
+    environment:
+      DB: postgres12
+      DB_PORT: "5432"
+      POSTGRES_USER: temporal
+      POSTGRES_PWD: ${TEMPORAL_DB_PASSWORD:?}
+      POSTGRES_SEEDS: temporal-db
+      ENABLE_ES: "true"
+      ES_SEEDS: temporal-search
+      ES_VERSION: v7
+      TEMPORAL_NAMESPACE: default
+      DYNAMIC_CONFIG_FILE_PATH: config/dynamicconfig/daily-dose.yaml
+    volumes: ["./temporal.yaml:/etc/temporal/config/dynamicconfig/daily-dose.yaml:ro"]
+    networks: [back]
+    depends_on:
+      temporal-db: { condition: service_healthy }
+      temporal-search: { condition: service_healthy }
+
+  temporal-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: temporal
+      POSTGRES_PASSWORD: ${TEMPORAL_DB_PASSWORD:?}
+    volumes: ["temporal-db:/var/lib/postgresql/data"]
+    networks: [back]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U temporal"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  temporal-search:
+    image: elasticsearch:7.17.27
+    restart: unless-stopped
+    environment:
+      discovery.type: single-node
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+      xpack.security.enabled: "false"
+    volumes: ["temporal-search:/usr/share/elasticsearch/data"]
+    networks: [back]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:9200/_cluster/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+networks:
+  front:
+  back:
+  sync:
+    internal: true
+
+volumes:
+  caddy-data:
+  gateway-data:
+  radicale-data:
+  postiz-config:
+  postiz-uploads:
+  postiz-db:
+  redis-data:
+  temporal-db:
+  temporal-search:

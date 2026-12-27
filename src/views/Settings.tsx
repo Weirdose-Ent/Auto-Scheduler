@@ -10,6 +10,7 @@ import { applyTheme, ThemeChoice, themeChoice } from "../lib/theme";
 import { play, setSoundsOn, soundsOn } from "../lib/sounds";
 import { ShortsSetup } from "./Shorts";
 import HowItWorks from "./HowItWorks";
+import { HostedPanel, HostOrJoin, useHostedUrl } from "./Hosted";
 import TeamSettings from "./TeamSettings";
 import CalendarLink from "./CalendarLink";
 import NotificationsSettings from "./NotificationsSettings";
@@ -223,6 +224,11 @@ export default function Settings({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [groups, activeId]);
 
+  const hostedUrl = useHostedUrl();
+  const hosted = !!editing.id && !!hostedUrl && editing.server === hostedUrl;
+  // Nothing is shown until it's clear which kind of group this is, so the other kind never flashes up.
+  const unsure = hostedUrl === undefined || (!!hostedUrl && !editing.id);
+
   const calendarOn = !!editing.calendarUser?.trim() && hasCalPass;
 
   return (
@@ -243,7 +249,18 @@ export default function Settings({
       {area === "team" && <TeamSettings group={groups.find((g) => g.id === activeId) ?? groups[0] ?? null} />}
       {area === "shorts" && <ShortsSetup group={groups.find((g) => g.id === activeId) ?? groups[0] ?? null} />}
 
-      {area === "groups" && ((groups.length === 0 && !manual) || adding) && (
+      {area === "groups" && hostedUrl && ((groups.length === 0 && !manual) || adding) && (
+        <HostOrJoin
+          first={groups.length === 0}
+          onDone={() => {
+            setAdding(false);
+            onChanged();
+          }}
+          onCancel={groups.length ? () => setAdding(false) : undefined}
+        />
+      )}
+      {/* undefined while asking, so the wrong welcome screen never flashes up */}
+      {area === "groups" && hostedUrl === null && ((groups.length === 0 && !manual) || adding) && (
         <JoinGroup
           first={groups.length === 0}
           onJoined={() => {
@@ -273,7 +290,8 @@ export default function Settings({
             </button>
           </div>
 
-          <div className="panel">
+          {hosted && <HostedPanel key={editing.id} group={editing} onRemove={remove} />}
+          {!hosted && !unsure && <div className="panel">
             <label className="field">
               <span>Group name</span>
               <input value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} placeholder="e.g. Weirdose" />
@@ -371,16 +389,16 @@ export default function Settings({
                 Save
               </button>
             </div>
-          </div>
+          </div>}
 
-          {editing.id && hasKey && <CalendarLink group={editing} />}
+          {editing.id && hasKey && !hosted && <CalendarLink group={editing} />}
           {editing.id && <PlatformAccess group={editing} />}
 
           {/* Only the team who run the phone site need this, so it stays closed. */}
-          <details className="advanced team-only">
+          {!hosted && !unsure && <details className="advanced team-only">
             <summary>Phone site · team only</summary>
             <PhoneSite hasGroups={groups.length > 0} exportPhone={exportPhone} phoneMsg={phoneMsg} />
-          </details>
+          </details>}
         </>
       )}
     </section>

@@ -29,6 +29,8 @@ jobs:
       - run: npm run mobile:build
       - name: Phone site access checks
         run: node --test mobile/worker.test.mjs
+      - name: Hosted version access checks
+        run: node --test hosted/gateway/gateway.test.mjs
       - run: cargo test --manifest-path src-tauri/Cargo.toml
 
   build:

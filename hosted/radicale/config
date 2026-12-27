@@ -1,0 +1,17 @@
+# Only the gateway can reach this server. It says which group is asking, and
+# each group can open its own folder and nothing else.
+[server]
+hosts = 0.0.0.0:5232
+max_content_length = 5000000
+
+[auth]
+type = http_x_remote_user
+
+[rights]
+type = owner_only
+
+[storage]
+filesystem_folder = /data/collections
+
+[web]
+type = none
