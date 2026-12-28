@@ -93,7 +93,7 @@ fn graph_error(v: &Value) -> Option<String> {
 }
 
 // Errors use without_url: the token is in the query string and must never reach an error message.
-async fn get(http: &reqwest::Client, url: &str, token: &str, query: &[(&str, &str)]) -> Result<Value, String> {
+pub(crate) async fn get(http: &reqwest::Client, url: &str, token: &str, query: &[(&str, &str)]) -> Result<Value, String> {
     let v: Value = http
         .get(url)
         .query(query)

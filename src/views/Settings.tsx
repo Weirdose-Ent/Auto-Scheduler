@@ -349,12 +349,12 @@ export default function Settings({
                 </label>
               </div>
               <label className="field">
-                <span>Meta access token for Instagram skip rate {hasMeta && <em className="muted">(saved)</em>}</span>
+                <span>Meta access token for Instagram {hasMeta && <em className="muted">(saved)</em>}</span>
                 <input
                   type="password"
                   value={metaToken}
                   onChange={(e) => setMetaToken(e.target.value)}
-                  placeholder={hasMeta ? "Leave blank to keep it" : "Optional: adds skip rate and hook scores"}
+                  placeholder={hasMeta ? "Leave blank to keep it" : "Optional: adds skip rate, hook scores and the follower check for trial reels"}
                 />
               </label>
               <p className="note">Keys and passwords are kept in this computer's Keychain / Credential Manager, never in a file.</p>

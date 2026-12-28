@@ -20,6 +20,7 @@ mod research;
 mod retention;
 mod shorts;
 mod team;
+mod trial_reels;
 
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
 
@@ -131,6 +132,8 @@ pub fn run() {
             metrics::account_history,
             metrics::analytics_overview,
             metrics::export_posts_csv,
+            trial_reels::trial_reel_access,
+            trial_reels::confirm_trial_reels,
             platform_data::delete_platform_data,
             reauth::reauth_status,
             reauth::mark_reconnected,

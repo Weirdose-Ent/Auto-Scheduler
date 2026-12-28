@@ -22,7 +22,7 @@ Teammates: see **[docs/INSTALL.md](docs/INSTALL.md)** to install and set up.
   saved copy when the PC running Postiz is off.
 - **New post.** Accounts, video, caption, time; per-platform options (YouTube title,
   visibility, tags, made-for-kids, thumbnail; TikTok always to the inbox as a draft;
-  Instagram Reel/post/Story, collaborators, **trial reels**); a different caption per
+  Instagram Reel/post/Story, collaborators, **trial reels** for accounts with 200+ followers); a different caption per
   platform; a cover frame picked from the video. A half-written post is kept.
 - **Edit post.** Change a scheduled or draft post's caption, time or video, or fix a
   failed one and send it again. Postiz's API can't change a post or say what video it

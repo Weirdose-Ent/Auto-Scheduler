@@ -215,6 +215,9 @@ pub async fn create_post(state: State<'_, AppState>, group_id: String, post: New
     if post.media.is_empty() && targets.iter().any(|t| post.caption_for(&t.identifier).trim().is_empty()) {
         return Err("Add a caption or a video".into());
     }
+    if post.options.instagram_trial {
+        crate::trial_reels::check(&state.store, &group_id, &targets)?;
+    }
     let body = build_create_body(&post, &targets);
     let created = client.create_post(&body).await.map_err(|e| e.to_string())?;
     // Postiz doesn't hand the video back later, so keep it (with its cover) for Edit and Retry.

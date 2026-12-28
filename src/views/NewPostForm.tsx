@@ -5,10 +5,11 @@ import { ProjectSelect } from "./TeamBits";
 import { open } from "@tauri-apps/plugin-dialog";
 import { play } from "../lib/sounds";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { api, Account, Group, Media, PlatformOptions, platformName, PostDraft } from "../api";
+import { api, Account, Group, Media, PlatformOptions, platformName, PostDraft, TrialAccess } from "../api";
 import { LINKS, TIKTOK_DIRECT_POST } from "../lib/platformLinks";
 import { toLocalInput } from "../lib/dates";
 import { clearForm, savedForm, saveForm } from "../lib/newPost";
+import { useKept } from "../lib/kept";
 import MediaPreview, { isVideoPath } from "./MediaPreview";
 
 export default function NewPostForm({
@@ -59,6 +60,7 @@ export default function NewPostForm({
     clearForm(group.id);
     onClose();
   };
+  const [trialAccess, setTrialAccess] = useKept<TrialAccess[]>(`${group.id}:trial-access`);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -69,8 +71,12 @@ export default function NewPostForm({
         setAccounts(r.data.filter((a) => !a.disabled));
         if (r.offline) setError("Postiz is offline, so posts can't be created right now.");
       })
-      .catch((e) => setError(String(e)));
-  }, [group.id]);
+      .catch((e) => setError(String(e)))
+      // After the accounts, so one that was just added is checked too.
+      .then(() => api.trialReelAccess(group.id))
+      .then(setTrialAccess)
+      .catch(() => {});
+  }, [group.id, setTrialAccess]);
 
   const toggle = (id: string) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
   const picked = accounts.filter((a) => selected.includes(a.id));
@@ -102,6 +108,17 @@ export default function NewPostForm({
     </button>
   );
   const hasInstagram = picked.some((a) => a.identifier.startsWith("instagram"));
+  // Instagram refuses trial reels from accounts under 200 followers.
+  const pickedInstagram = picked.filter((a) => a.identifier.startsWith("instagram"));
+  const trialFor = (a: Account) => trialAccess?.find((t) => t.accountId === a.id);
+  const tooSmall = pickedInstagram.filter((a) => trialFor(a)?.allowed === false);
+  const unsure = trialAccess ? pickedInstagram.filter((a) => trialFor(a)?.allowed == null) : [];
+  const trialAllowed = pickedInstagram.length > 0 && pickedInstagram.every((a) => trialFor(a)?.allowed);
+  const confirmTrial = (a: Account) =>
+    api
+      .confirmTrialReels(group.id, a.id)
+      .then((t) => setTrialAccess([...(trialAccess ?? []).filter((x) => x.accountId !== a.id), t]))
+      .catch((e) => setError(String(e)));
   const isVideo = isVideoPath(media[0]?.path);
   const pickedPlatforms = [...new Set(picked.map((a) => a.identifier))];
   const splitCaptions = perPlatform && pickedPlatforms.length > 1;
@@ -171,7 +188,7 @@ export default function NewPostForm({
           tiktokDirectPost: tiktokDirect,
           instagramCollaborators: splitList(collabText),
           coverSeconds: isVideo ? opts.coverSeconds ?? null : null,
-          instagramTrial: isVideo && opts.instagramPostType !== "story" && !!opts.instagramTrial,
+          instagramTrial: isVideo && opts.instagramPostType !== "story" && trialAllowed && !!opts.instagramTrial,
         },
       });
       if (project && created?.length) {
@@ -453,12 +470,33 @@ export default function NewPostForm({
           </div>
           {isVideo && opts.instagramPostType !== "story" && (
             <div className="trial">
-              <label className="check">
-                <input type="checkbox" checked={!!opts.instagramTrial} onChange={(e) => set({ instagramTrial: e.target.checked })} />
+              <label className={trialAllowed ? "check" : "check off"}>
+                <input
+                  type="checkbox"
+                  disabled={!trialAllowed}
+                  checked={trialAllowed && !!opts.instagramTrial}
+                  onChange={(e) => set({ instagramTrial: e.target.checked })}
+                />
                 Post as a trial reel
               </label>
-              <p className="note">Shown to people who don't follow you first, so you can test it without it landing on your followers' feeds.</p>
-              {opts.instagramTrial && (
+              {tooSmall.length > 0 ? (
+                <p className="note">
+                  Unavailable to accounts under 200 followers:{" "}
+                  {tooSmall.map((a) => `${a.name} has ${trialFor(a)?.followers ?? "fewer"}`).join(", ")}.
+                </p>
+              ) : unsure.length > 0 ? (
+                unsure.map((a) => (
+                  <p className="note" key={a.id}>
+                    Needs 200 or more followers. Daily Dose can't see how many {a.name} has.{" "}
+                    <button type="button" className="link" onClick={() => confirmTrial(a)}>
+                      Yes, it has 200 or more
+                    </button>
+                  </p>
+                ))
+              ) : (
+                <p className="note">Shown to people who don't follow you first, so you can test it without it landing on your followers' feeds.</p>
+              )}
+              {trialAllowed && opts.instagramTrial && (
                 <div className="segmented" role="radiogroup" aria-label="After the trial">
                   {(
                     [
