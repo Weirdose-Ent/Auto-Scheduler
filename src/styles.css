@@ -528,6 +528,8 @@ details.team-only[open] { background: var(--surface); border-radius: var(--radiu
 .trial { margin-top: 6px; }
 .trial .note { margin: 2px 0 8px 26px; }
 .trial .segmented { margin-left: 26px; }
+.trial .check.off { color: var(--muted); }
+.trial .note .link { font-size: inherit; padding: 0; }
 
 /* People colours (Settings → Team & projects). Light shades, then dark. */
 :root {

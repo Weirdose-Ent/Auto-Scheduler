@@ -52,6 +52,9 @@ export type Account = {
   profile?: string | null;
 };
 
+/** Can this Instagram account post trial reels? `allowed` is null when nobody knows yet. */
+export type TrialAccess = { accountId: string; followers: number | null; allowed: boolean | null };
+
 export type PostState = "QUEUE" | "PUBLISHED" | "ERROR" | "DRAFT";
 
 export type Post = {
@@ -248,6 +251,8 @@ export const api = {
   listPosts: (groupId: string, start: Date, end: Date, cachedOnly = false) =>
     invoke<Cached<Post[]>>("list_posts", { groupId, start: start.toISOString(), end: end.toISOString(), cachedOnly }),
   createPost: (groupId: string, post: NewPost) => invoke<CreatedPost[]>("create_post", { groupId, post }),
+  trialReelAccess: (groupId: string) => invoke<TrialAccess[]>("trial_reel_access", { groupId }),
+  confirmTrialReels: (groupId: string, accountId: string) => invoke<TrialAccess>("confirm_trial_reels", { groupId, accountId }),
   getTeam: (groupId: string) => invoke<Team>("get_team", { groupId }),
   saveTeam: (groupId: string, team: Team) => invoke<Team>("save_team", { groupId, team }),
   setPostProject: (groupId: string, postIds: string[], projectId: string | null) =>

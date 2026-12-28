@@ -29,6 +29,13 @@ export default function HowItWorks({ group }: { group: Group | null }) {
         <li>Times are in this computer's time zone.</li>
       </ul>
 
+      <h3>Trial reels, in New post</h3>
+      <ul>
+        <li>Instagram shows them to people who don't follow you first, so you can test a video away from your followers' feeds.</li>
+        <li>Instagram only takes them from accounts with 200 or more followers, so the option is blocked for smaller ones.</li>
+        <li>With a Meta access token in Settings → Groups → Advanced, the follower count is checked for you.</li>
+      </ul>
+
       <h3>Make shorts</h3>
       <ul>
         <li>Landscape clips become 9:16 shorts with captions, made in DaVinci Resolve.</li>
