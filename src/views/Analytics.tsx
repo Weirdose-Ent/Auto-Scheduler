@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, Account, AnalyticsSeries, Group, OverviewItem, platformName } from "../api";
 import { useKept } from "../lib/kept";
+import { isUnreachable, useRetryWhile } from "../lib/retry";
 import { overviewKey } from "../lib/warm";
 import TopBar from "./TopBar";
 import PostsTable from "./PostsTable";
@@ -45,6 +46,7 @@ export default function Analytics({ group }: { group: Group }) {
   const [savedSeries, setSeries] = useKept<AnalyticsSeries[]>(`${group.id}:account:${accountId}:${days}`);
   const series = savedSeries ?? [];
   const [offline, setOffline] = useState<string | null>(null);
+  const [tries, setTries] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [tab, setTab] = useState<"overview" | "graphs" | "accounts" | "posts">("overview");
@@ -60,7 +62,7 @@ export default function Analytics({ group }: { group: Group }) {
       .listAccounts(group.id)
       .then(apply)
       .catch((e) => setError(String(e)));
-  }, [group.id, setAccounts]);
+  }, [group.id, setAccounts, tries]);
 
   useEffect(() => {
     if (!accountId) return;
@@ -85,7 +87,9 @@ export default function Analytics({ group }: { group: Group }) {
       })
       .catch((e) => setError(String(e)))
       .finally(() => setLoading(false));
-  }, [group.id, accountId, days, setSeries]);
+  }, [group.id, accountId, days, setSeries, tries]);
+  // Only when Postiz itself is out of reach: an account the platform refuses would fail every time.
+  useRetryWhile(tab === "accounts" && isUnreachable(offline), () => setTries((n) => n + 1));
 
   const account = accounts.find((a) => a.id === accountId);
 

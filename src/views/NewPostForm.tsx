@@ -1,5 +1,5 @@
 import { Select } from "./Menu";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { defaultProject, setTeam, useProjectFilter, useTeam } from "../lib/team";
 import { ProjectSelect } from "./TeamBits";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -8,6 +8,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { api, Account, Group, Media, PlatformOptions, platformName, PostDraft } from "../api";
 import { LINKS, TIKTOK_DIRECT_POST } from "../lib/platformLinks";
 import { toLocalInput } from "../lib/dates";
+import { isUnreachable, RETRY_SECONDS, useRetryWhile } from "../lib/retry";
 import { clearForm, savedForm, saveForm } from "../lib/newPost";
 import MediaPreview, { isVideoPath } from "./MediaPreview";
 
@@ -62,15 +63,30 @@ export default function NewPostForm({
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    api
-      .listAccounts(group.id)
-      .then((r) => {
-        setAccounts(r.data.filter((a) => !a.disabled));
-        if (r.offline) setError("Postiz is offline, so posts can't be created right now.");
-      })
-      .catch((e) => setError(String(e)));
+  // Why Postiz couldn't be asked, kept apart from `error` so it clears by itself once it answers.
+  const [offline, setOffline] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+  const shownGroup = useRef(group.id);
+  shownGroup.current = group.id;
+
+  const loadAccounts = useCallback(async () => {
+    setChecking(true);
+    try {
+      const r = await api.listAccounts(group.id);
+      if (shownGroup.current !== group.id) return;
+      setAccounts(r.data.filter((a) => !a.disabled));
+      setOffline(r.offline ? r.error ?? "Postiz is offline." : null);
+    } catch (e) {
+      if (shownGroup.current === group.id) setError(String(e));
+    } finally {
+      setChecking(false);
+    }
   }, [group.id]);
+  useEffect(() => {
+    setOffline(null);
+    loadAccounts();
+  }, [loadAccounts]);
+  useRetryWhile(!!offline, loadAccounts);
 
   const toggle = (id: string) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
   const picked = accounts.filter((a) => selected.includes(a.id));
@@ -482,6 +498,17 @@ export default function NewPostForm({
             </div>
           )}
         </fieldset>
+      )}
+      {offline && (
+        <div className="banner warn row-between" role="status">
+          <span>
+            {isUnreachable(offline) ? "Postiz is offline or still starting, so posts can't be created yet." : `Posts can't be created right now. ${offline}`}{" "}
+            Checking every {RETRY_SECONDS} seconds.
+          </span>
+          <button className="small" onClick={loadAccounts} disabled={checking}>
+            {checking ? "Checking…" : "Try now"}
+          </button>
+        </div>
       )}
       {error && <div className="banner error">{error}</div>}
 

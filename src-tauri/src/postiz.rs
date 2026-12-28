@@ -465,6 +465,9 @@ impl PostizClient {
                 .map_err(|e| PostizError::Decode(e.to_string())),
             401 => Err(PostizError::Unauthorized),
             429 => Err(PostizError::RateLimited),
+            // The tunnel answering for a Postiz that is off or still starting (Cloudflare's own
+            // error page), not Postiz itself.
+            502..=504 | 520..=530 => Err(PostizError::Unreachable(format!("the link to it answered {status}"))),
             413 => Err(PostizError::Api { status, body: "that file is too big to send".into() }),
             _ => Err(PostizError::Api { status, body: body.chars().take(500).collect() }),
         }
@@ -751,6 +754,19 @@ mod tests {
         let posts = c.posts(Utc::now(), Utc::now(), Some("cust1")).await.unwrap();
         m.assert_async().await;
         assert_eq!(posts[0].state, "QUEUE");
+    }
+
+    #[tokio::test]
+    async fn tunnel_error_pages_mean_unreachable() {
+        for status in [502, 503, 504, 521, 530] {
+            let mut server = mockito::Server::new_async().await;
+            server.mock("GET", "/api/public/v1/integrations").with_status(status).with_body("<html>Bad gateway</html>").create_async().await;
+            let err = PostizClient::new(&server.url(), "k").integrations(None).await.unwrap_err();
+            assert!(matches!(err, PostizError::Unreachable(_)), "{status}: {err}");
+            // The Analytics screen looks for this wording to decide whether to keep trying.
+            assert!(err.to_string().starts_with("Can't reach Postiz"));
+            assert!(!err.to_string().contains("<html>"));
+        }
     }
 
     #[tokio::test]

@@ -4,6 +4,7 @@ import ScheduleTag from "./ScheduleTag";
 import { usePlannerSync } from "../lib/usePlannerSync";
 import { friendlyDay, friendlyRange } from "../lib/dates";
 import { useKept } from "../lib/kept";
+import { useRetryWhile } from "../lib/retry";
 import { deleteWithUndo, loadPlanner, usePlanner } from "../lib/planner";
 import { groupPosts, plainCaption } from "../lib/postGroups";
 import { Select } from "./Menu";
@@ -39,6 +40,7 @@ export default function Timeline({
   const [savedPosts, setPosts] = useKept<Post[]>(`${group.id}:month:${isoDay(month)}`);
   const posts = savedPosts ?? NO_POSTS;
   const [postsNote, setPostsNote] = useState<string | null>(null);
+  const [offline, setOffline] = useState(false);
   const [editing, setEditing] = useState<TimelineItem | null>(null);
   const [error, setError] = useState<string | null>(null);
   const team = useTeam(group.id);
@@ -59,8 +61,10 @@ export default function Timeline({
     try {
       const r = await api.listPosts(group.id, month, new Date(end.getTime() - 1));
       setPosts(r.data);
+      setOffline(r.offline);
       setPostsNote(r.offline ? "Scheduled posts are from the last saved copy." : null);
     } catch {
+      setOffline(false);
       setPosts([]);
       setPostsNote("Scheduled posts can't be shown until a Postiz key is added for this group.");
     }
@@ -69,6 +73,7 @@ export default function Timeline({
   useEffect(() => {
     load();
   }, [load]);
+  useRetryWhile(offline, load);
   const sync = usePlannerSync(group.id, load);
 
   const mine = items.filter((i) => inProject(project, i.project));

@@ -5,6 +5,7 @@ import EditPostForm from "./EditPostForm";
 import NewPostForm from "./NewPostForm";
 import { ask } from "../lib/ask";
 import { addDays, startOfWeek } from "../lib/dates";
+import { useRetryWhile } from "../lib/retry";
 import { getKept, useKept } from "../lib/kept";
 import { clearForm, hasWork } from "../lib/newPost";
 import { colourVar, inProject, loadTeam, personFor, postProjectId, useProjectFilter, useTeam } from "../lib/team";
@@ -108,6 +109,8 @@ export default function Schedule({
       setError(String(e));
     }
   }, [group.id, weekStart, weekEnd, setPosts]);
+
+  useRetryWhile(!!offline, load);
 
   // Keeps itself up to date: on opening, on coming back to the window, and every few minutes.
   useEffect(() => {
