@@ -7,7 +7,10 @@ self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 
 self.addEventListener("fetch", (e) => {
   const req = e.request;
-  if (req.method !== "GET" || new URL(req.url).origin !== location.origin || new URL(req.url).pathname.startsWith("/push/")) return;
+  const url = new URL(req.url);
+  if (req.method !== "GET" || url.origin !== location.origin || url.pathname.startsWith("/push/")) return;
+  // The editable lists are only any use fresh; without them the page shows the last snapshot and says so.
+  if (url.pathname.endsWith("/live.json")) return;
   e.respondWith(
     fetch(req)
       .then((res) => {

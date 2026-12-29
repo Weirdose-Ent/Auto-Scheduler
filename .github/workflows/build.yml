@@ -28,7 +28,7 @@ jobs:
       - run: npx tsc --noEmit
       - run: npm run mobile:build
       - name: Phone site access checks
-        run: node --test mobile/worker.test.mjs
+        run: node --test mobile/worker.test.mjs mobile/editing.test.mjs
       - run: cargo test --manifest-path src-tauri/Cargo.toml
 
   build:

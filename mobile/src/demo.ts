@@ -35,11 +35,11 @@ export function demoSnapshot(): Snapshot {
       { id: "p8", accountId: "tt", publishDate: at(4, 20), state: "QUEUE", caption: "" },
     ],
     todos: [
-      { id: "t1", title: "Film launch campaign intro", done: false, due: at(1, 9), assignee: "Leon", timelineId: "e1",
+      { id: "t1", title: "Film launch campaign intro", done: false, due: at(1, 9).slice(0, 10), assignee: "Leon", timelineId: "e1",
         steps: [{ title: "Book the studio", done: true }, { title: "Write the script", done: true }, { title: "Shoot", done: false }, { title: "Send to edit", done: false }] },
-      { id: "t2", title: "Cut 3 shorts from the podcast", done: false, due: at(-1, 9), timelineId: "e1",
+      { id: "t2", title: "Cut 3 shorts from the podcast", done: false, due: at(-1, 9).slice(0, 10), timelineId: "e1",
         steps: [{ title: "Pick moments", done: false }, { title: "Run the 9:16 conversion", done: false }, { title: "Check captions", done: false }] },
-      { id: "t3", title: "Reconnect TikTok in Postiz", done: false, due: at(5, 9) },
+      { id: "t3", title: "Reconnect TikTok in Postiz", done: false, due: at(5, 9).slice(0, 10) },
       { id: "t4", title: "Approve thumbnails", done: true, timelineId: "e1" },
     ],
     timeline: [

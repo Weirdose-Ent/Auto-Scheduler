@@ -2,6 +2,12 @@ export const DAY = 24 * 60 * 60 * 1000;
 
 export const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 
+/** Today as YYYY-MM-DD, in this phone's time. */
+export function todayKey() {
+  const d = new Date();
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+
 export function dayLabel(d: Date) {
   const today = new Date();
   const tomorrow = new Date(today.getTime() + DAY);

@@ -53,7 +53,7 @@ Teammates: see **[docs/INSTALL.md](docs/INSTALL.md)** to install and set up.
   (on from the first run; Settings → Themes & accessibility). In the tray there is no
   window: one closed for 10 minutes is let go to save memory (`src-tauri/src/background.rs`).
 - **Updates itself** from GitHub Releases, signed. See `docs/updates.md`.
-- **Phone site (view-only).** `mobile/` is a small website at `view.weirdose.com`
+- **Phone site.** `mobile/` is a small website at `view.weirdose.com`
   showing schedule, To-Dos, Timeline, analytics and What's working, with
   notifications for To-Dos and failed posts. It redeploys
   itself from GitHub. See `mobile/README.md`.

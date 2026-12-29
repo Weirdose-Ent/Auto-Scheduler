@@ -1,8 +1,7 @@
-# Phone site (view-only)
+# Phone site
 
-Requirement 9: the team can check the schedule, To-Do list, Timeline and
-analytics on their phones. Nothing can be changed from the phone: edits stay in
-the desktop app.
+The team can check the schedule, To-Do list, Timeline and analytics on their
+phones, and change the first three. Videos are still added in the desktop app.
 
 ## How it fits together
 
@@ -27,6 +26,34 @@ The site also has a **Working** tab (What's working, called Research before 13 D
 The snapshot holds the schedule, To-Dos, Timeline and the last 30 days of saved
 post analytics (views and likes). Hook scores show "not enough data yet" until
 the formula is decided.
+
+## Changing things from the phone
+
+- **To-Dos and Timeline:** add, change, tick off, delete. Saved straight to the
+  group's Radicale calendars, so desktop apps have them at their next sync (every minute).
+- **Schedule:** change a waiting post's time or caption, keep it as a draft, or
+  delete it. Done through Postiz's public API: a changed post is a new copy with the
+  same video and settings, put in before the old one comes out. If Postiz doesn't
+  say what's attached, the phone refuses instead of dropping the video.
+
+Both need the Postiz PC on. When it's off, the site shows the last snapshot and says
+changes can't be saved.
+
+It's off until it's set up, group by group (Cloudflare → Workers & Pages →
+auto-scheduler-view → Settings → Variables and secrets, production):
+
+1. Give the site its own calendar login: run `radicale-add-user.ps1` with the username
+   `phone` and a long password, add `phone` to the group's section in
+   `radicale/config/rights`, and restart Radicale.
+2. Add a plain variable `EDITING`:
+   `{"<group id>":{"calendar":"https://cal.weirdose.com/team/weirdose","user":"phone","postiz":"https://postiz.weirdose.com","secrets":"WEIRDOSE"}}`.
+   `calendar` is the calendar address plus the group's prefix, without `-todo`.
+3. Add two secrets (type *Secret*): `CAL_PASSWORD_WEIRDOSE`, and `POSTIZ_KEY_WEIRDOSE`
+   (leave this one out to keep the schedule view-only).
+4. Deploy the site again: new settings only apply to the next deployment.
+
+A second group gets its own entry, its own `secrets` name and its own two secrets.
+Everyone who can open a group on the phone can change it.
 
 ## Add to Home Screen
 

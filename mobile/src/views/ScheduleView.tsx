@@ -1,10 +1,17 @@
 import { useMemo, useState } from "react";
-import { platformKey, platformName, Snapshot } from "../snapshot";
+import { platformKey, platformName, Snapshot, SnapshotPost } from "../snapshot";
 import { dayKey, dayLabel, plainText, time } from "../format";
+import { captionText, Editor, localInput } from "../edit";
+import Sheet, { EditIcon, Field } from "./Sheet";
 
 const STATE_LABEL: Record<string, string> = { QUEUE: "Scheduled", PUBLISHED: "Posted", ERROR: "Failed", DRAFT: "Draft" };
 
-export default function ScheduleView({ snap }: { snap: Snapshot }) {
+/** Not gone out yet, and not in the next few minutes. */
+const canChange = (p: SnapshotPost) => p.state === "DRAFT" || (p.state === "QUEUE" && new Date(p.publishDate).getTime() > Date.now() + 3 * 60 * 1000);
+
+export default function ScheduleView({ snap, edit }: { snap: Snapshot; edit: Editor | null }) {
+  const [editing, setEditing] = useState<SnapshotPost | null>(null);
+  const [note, setNote] = useState<string | undefined>();
   const [showPast, setShowPast] = useState(false);
   const [platform, setPlatform] = useState<string>("all");
   const accounts = useMemo(() => new Map(snap.accounts.map((a) => [a.id, a])), [snap]);
@@ -33,6 +40,7 @@ export default function ScheduleView({ snap }: { snap: Snapshot }) {
     <section>
       <h1>Schedule</h1>
       {failed > 0 && <div className="banner danger">{failed} post{failed === 1 ? "" : "s"} failed. Check the desktop app.</div>}
+      {note && <div className="banner" role="status">{note}</div>}
       <div className="filters" role="group" aria-label="Platform">
         <button className={platform === "all" ? "pill on" : "pill"} onClick={() => setPlatform("all")}>All</button>
         {platforms.map((p) => (
@@ -58,6 +66,7 @@ export default function ScheduleView({ snap }: { snap: Snapshot }) {
                   <span className="time">{time(p.publishDate)}</span>
                   <span className={`chip ${pk}`}>{platformName(pk)}</span>
                   <span className={`state s-${p.state.toLowerCase()}`}>{STATE_LABEL[p.state] ?? p.state}</span>
+                  {edit?.canPost && canChange(p) && <button className="icon-btn quiet corner" onClick={() => setEditing(p)} aria-label={`Change the ${time(p.publishDate)} ${platformName(pk)} post`}><EditIcon /></button>}
                 </div>
                 <div className="acct">{acct?.name ?? "Unknown account"}</div>
                 <p className="caption">{plainText(p.caption) || <em className="muted">No caption</em>}</p>
@@ -72,6 +81,49 @@ export default function ScheduleView({ snap }: { snap: Snapshot }) {
           })}
         </div>
       ))}
+      {edit && editing && (
+        <PostForm post={editing} platform={platformName(platformKey(accounts.get(editing.accountId)?.platform))} edit={edit} onNote={setNote} onClose={() => setEditing(null)} />
+      )}
     </section>
+  );
+}
+
+function PostForm({ post, platform, edit, onNote, onClose }: { post: SnapshotPost; platform: string; edit: Editor; onNote: (n?: string) => void; onClose: () => void }) {
+  const [before] = useState(() => ({ when: localInput(post.publishDate), caption: captionText(post.caption), held: post.state === "DRAFT" }));
+  const [when, setWhen] = useState(before.when);
+  const [caption, setCaption] = useState(before.caption);
+  const [held, setHeld] = useState(before.held);
+
+  async function save() {
+    const id = post.id;
+    const notes: (string | undefined)[] = [];
+    // Hold it first, so a post being taken out of the schedule can't slip out meanwhile.
+    if (held && !before.held) notes.push(await edit.changePost(id, { op: "hold" }));
+    if (when !== before.when || caption !== before.caption) {
+      notes.push(
+        await edit.changePost(id, {
+          op: "change",
+          ...(when !== before.when && { date: new Date(when).toISOString() }),
+          ...(caption !== before.caption && { caption }),
+          ...(!held && before.held && { schedule: true }),
+        }),
+      );
+    } else if (!held && before.held) notes.push(await edit.changePost(id, { op: "resume" }));
+    onNote(notes.find(Boolean));
+  }
+
+  return (
+    <Sheet title={`${platform} post`} onClose={onClose} onSave={save} canSave={!!when} onDelete={async () => onNote(await edit.changePost(post.id, { op: "delete" }))} deleteAsk="Tap again to take it out of the schedule">
+      <Field label="When">
+        <input type="datetime-local" required value={when} onChange={(e) => setWhen(e.target.value)} />
+      </Field>
+      <Field label="Caption">
+        <textarea rows={6} value={caption} maxLength={10000} onChange={(e) => setCaption(e.target.value)} />
+      </Field>
+      <label className="switch-row">
+        <span>Keep as a draft</span>
+        <input type="checkbox" checked={held} onChange={(e) => setHeld(e.target.checked)} />
+      </label>
+    </Sheet>
   );
 }

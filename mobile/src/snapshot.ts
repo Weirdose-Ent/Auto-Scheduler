@@ -1,4 +1,4 @@
-// The read-only copy the desktop app publishes for the phone site.
+// The copy the desktop app publishes for the phone site.
 // One file per Group, at /g/<groupId>/snapshot.json. A snapshot never holds
 // data from more than one Group (requirement 10).
 // Keep in step with src-tauri/src/snapshot.rs.
@@ -17,7 +17,7 @@ export type SnapshotPost = {
   error?: string | null;
 };
 
-export type TodoStep = { title: string; done: boolean };
+export type TodoStep = { title: string; done: boolean; action?: string | null };
 
 export type Todo = {
   id: string;
@@ -28,6 +28,8 @@ export type Todo = {
   steps?: TodoStep[];
   /** Timeline item this To-Do belongs to, if any. */
   timelineId?: string | null;
+  notes?: string | null;
+  project?: string | null;
 };
 
 export type TimelineItem = {
@@ -37,6 +39,7 @@ export type TimelineItem = {
   start: string;
   end?: string | null;
   notes?: string | null;
+  project?: string | null;
 };
 
 /** One Overview card, as the desktop app's Analytics → Overview shows it (last 30 days). */

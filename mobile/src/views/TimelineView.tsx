@@ -1,9 +1,14 @@
+import { useState } from "react";
 import { Snapshot, TimelineItem } from "../snapshot";
-import { shortDate } from "../format";
+import { shortDate, todayKey } from "../format";
+import { changed, Editor } from "../edit";
+import Sheet, { AddButton, EditIcon, Field } from "./Sheet";
+import { ProjectField } from "./TodoView";
 
 const KIND_LABEL = { event: "Event", campaign: "Campaign", date: "Key date" } as const;
 
-export default function TimelineView({ snap }: { snap: Snapshot }) {
+export default function TimelineView({ snap, edit }: { snap: Snapshot; edit: Editor | null }) {
+  const [editing, setEditing] = useState<TimelineItem | "new" | null>(null);
   const today = new Date(new Date().toDateString());
   const items = [...snap.timeline].sort((a, b) => a.start.localeCompare(b.start));
   const current = items.filter((i) => new Date(i.end ?? i.start) >= today);
@@ -40,6 +45,7 @@ export default function TimelineView({ snap }: { snap: Snapshot }) {
                       </span>
                       <span className={`chip kind-${i.kind}`}>{KIND_LABEL[i.kind]}</span>
                       {live && <span className="state s-published">On now</span>}
+                      {edit && <button className="icon-btn quiet corner" onClick={() => setEditing(i)} aria-label={`Edit ${i.title}`}><EditIcon /></button>}
                     </div>
                     <div className="todo-title">{i.title}</div>
                     {i.notes && <p className="caption muted">{i.notes}</p>}
@@ -55,6 +61,60 @@ export default function TimelineView({ snap }: { snap: Snapshot }) {
           </ol>
         </div>
       ))}
+      {edit && <AddButton label="Add to the Timeline" onClick={() => setEditing("new")} />}
+      {edit && editing && <ItemForm item={editing === "new" ? null : editing} edit={edit} todos={editing === "new" ? 0 : todosFor(editing.id).length} onClose={() => setEditing(null)} />}
     </section>
+  );
+}
+
+function ItemForm({ item, edit, todos, onClose }: { item: TimelineItem | null; edit: Editor; todos: number; onClose: () => void }) {
+  const [before] = useState(() => ({
+    title: item?.title ?? "",
+    kind: item?.kind ?? ("event" as TimelineItem["kind"]),
+    start: item?.start.slice(0, 10) ?? todayKey(),
+    end: item?.end?.slice(0, 10) ?? null,
+    notes: item?.notes ?? "",
+    project: item?.project ?? null,
+  }));
+  const [i, setI] = useState(before);
+  const set = (patch: Partial<typeof i>) => setI((x) => ({ ...x, ...patch }));
+  const backwards = !!i.end && i.end < i.start;
+
+  async function save() {
+    const changes = item ? changed(before, i) : i;
+    if (Object.keys(changes).length) await edit.saveItem(item?.id ?? null, changes);
+  }
+
+  return (
+    <Sheet
+      title={item ? "Edit" : "Add to the Timeline"}
+      onClose={onClose}
+      onSave={save}
+      canSave={!!i.title.trim() && !!i.start && !backwards}
+      onDelete={item ? () => edit.remove("timeline", item.id) : undefined}
+      deleteAsk={todos ? `Tap again to delete (its ${todos} To-Do${todos === 1 ? "" : "s"} will stay)` : undefined}
+    >
+      <div className="filters flush" role="group" aria-label="Kind">
+        {(["event", "campaign", "date"] as const).map((k) => (
+          <button key={k} type="button" className={i.kind === k ? "pill on" : "pill"} aria-pressed={i.kind === k} onClick={() => set({ kind: k })}>{KIND_LABEL[k]}</button>
+        ))}
+      </div>
+      <Field label="Title">
+        <input autoFocus={!item} value={i.title} maxLength={300} onChange={(e) => set({ title: e.target.value })} placeholder="e.g. Podcast recording" />
+      </Field>
+      <div className="two">
+        <Field label="Starts">
+          <input type="date" required value={i.start} onChange={(e) => set({ start: e.target.value })} />
+        </Field>
+        <Field label="Ends (optional)">
+          <input type="date" min={i.start} value={i.end ?? ""} onChange={(e) => set({ end: e.target.value || null })} />
+        </Field>
+      </div>
+      {backwards && <p className="post-error">The end date is before the start.</p>}
+      <ProjectField edit={edit} value={i.project} onChange={(project) => set({ project })} />
+      <Field label="Notes">
+        <textarea rows={3} value={i.notes} maxLength={5000} onChange={(e) => set({ notes: e.target.value })} />
+      </Field>
+    </Sheet>
   );
 }
