@@ -124,6 +124,11 @@ function GroupView({ groupId, tab }: { groupId: string; tab: Tab }) {
     setLive((l) => l && change(l));
   };
 
+  function dismiss(n: number) {
+    patch((l) => ({ ...l, problems: l.problems?.filter((p) => p.n !== n) }));
+    send(groupId, "edit", { op: "seen-problem", n }).catch(() => {});
+  }
+
   const editor = useMemo<Editor | null>(() => {
     if (!live) return null;
     const demo = groupId === "demo";
@@ -225,7 +230,12 @@ function GroupView({ groupId, tab }: { groupId: string; tab: Tab }) {
         </div>
         {/* The lists on these screens are live, so the age of the copy only matters on the others. */}
         {snap && liveError && <div className="updated warn">{liveError}</div>}
-        {snap && !liveError && !(live && (tab === "todo" || tab === "timeline" || (tab === "schedule" && live.posts))) && (
+        {snap && !liveError && live && (live.offline || !!live.waiting) && (
+          <div className="updated warn" role="status">
+            {live.waiting ? `${live.waiting} change${live.waiting === 1 ? "" : "s"} saved, waiting for the computer` : "The computer's off. Changes will wait for it"}
+          </div>
+        )}
+        {snap && !liveError && !(live && (live.offline || tab === "todo" || tab === "timeline" || (tab === "schedule" && live.posts))) && (
           <div className={stale || !snap.scheduleFresh ? "updated warn" : "updated"}>
             Last updated {ago(snap.generatedAt)}
             {!snap.scheduleFresh && " · Postiz was offline, schedule may be behind"}
@@ -235,6 +245,12 @@ function GroupView({ groupId, tab }: { groupId: string; tab: Tab }) {
 
       <main className="page">
         {showBell && <Notifications onClose={() => setShowBell(false)} />}
+        {live?.problems?.map((p) => (
+          <div key={p.n} className="banner danger problem" role="alert">
+            <span>Your change to "{p.label}" didn't go through. {p.problem}</span>
+            <button className="link-btn" onClick={() => dismiss(p.n)}>OK</button>
+          </div>
+        ))}
         {error && !snap && <div className="card error">{error}</div>}
         {error && snap && <div className="banner">Couldn't reload, showing the copy you already had.</div>}
         {!snap && !error && <p className="muted">Loading…</p>}

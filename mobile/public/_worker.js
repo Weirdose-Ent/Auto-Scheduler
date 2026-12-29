@@ -172,6 +172,17 @@ class Refusal extends Error {
   constructor(message, status = 400) {
     super(message);
     this.status = status;
+    /** Worth another go later with nothing changed, e.g. a refused login that gets fixed. */
+    this.retry = false;
+  }
+}
+const later = (e) => Object.assign(e, { retry: true });
+
+/** The computer the lists and Postiz run on is off. Nothing was changed, so it's safe to keep and send later. */
+class Offline extends Refusal {
+  constructor(message) {
+    super(message, 503);
+    this.retry = true;
   }
 }
 
@@ -351,10 +362,10 @@ async function dav(cfg, method, url, { headers = {}, body } = {}) {
   try {
     res = await fetch(url, { method, headers: { Authorization: `Basic ${auth}`, ...headers }, body, redirect: "manual", signal: AbortSignal.timeout(10000) });
   } catch {
-    throw new Refusal("Couldn't reach the shared lists just now. Try again in a minute.", 503);
+    throw new Offline("Couldn't reach the shared lists just now. Try again in a minute.");
   }
-  if (res.status === 401 || res.status === 403) throw new Refusal("The phone site's calendar login was refused. Ask whoever runs the calendar server to check it.", 502);
-  if (res.status >= 500 || (res.status >= 300 && res.status < 400)) throw new Refusal("Couldn't reach the shared lists just now. Try again in a minute.", 503);
+  if (res.status === 401 || res.status === 403) throw later(new Refusal("The phone site's calendar login was refused. Ask whoever runs the calendar server to check it.", 502));
+  if (res.status >= 500 || (res.status >= 300 && res.status < 400)) throw new Offline("Couldn't reach the shared lists just now. Try again in a minute.");
   return res;
 }
 
@@ -390,30 +401,36 @@ async function store(cfg, kind, item, found) {
   return true;
 }
 
-/** Newer than the copy it replaces even if a computer's clock runs fast, because the newest edit wins. */
-function touched(item, old) {
-  const now = Math.max(Date.now(), old?.updatedAt ? Date.parse(old.updatedAt) + 1000 : 0);
+/** Newer than the copy it replaces even if a computer's clock runs fast, because the newest edit wins.
+ *  `at`: when a kept change was really made, so an edit made after it on a computer still counts as newer. */
+function touched(item, old, at) {
+  const now = Math.max(at ? Date.parse(at) : Date.now(), old?.updatedAt ? Date.parse(old.updatedAt) + 1000 : 0);
   return { ...item, updatedAt: new Date(now).toISOString() };
 }
+
+/** Changed after `at`? The server keeps whole seconds. */
+const isNewer = (item, at) => !!item.updatedAt && Date.parse(item.updatedAt) > Date.parse(at);
+const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 const BUSY = "Someone else is changing this at the same moment. Try again.";
 
 /** Reads an item, changes it with `change`, saves it; starts again if someone saved in between. `change` gives null to leave it. */
-async function update(cfg, kind, id, change) {
+async function update(cfg, kind, id, change, at) {
   for (let tries = 0; tries < 3; tries++) {
     const found = (await listAll(cfg, kind)).find((x) => x.item.id === id) ?? null;
     const changed = change(found?.item ?? null);
     if (!changed) return null;
-    const next = touched(changed, found?.item);
+    const next = touched(changed, found?.item, at);
     if (await store(cfg, kind, next, found)) return next;
   }
   throw new Refusal(BUSY, 409);
 }
 
-async function remove(cfg, kind, id) {
+async function remove(cfg, kind, id, at) {
   for (let tries = 0; tries < 3; tries++) {
     const found = (await listAll(cfg, kind)).find((x) => x.item.id === id);
     if (!found) return; // already gone
+    if (at && isNewer(found.item, at)) throw new Refusal("It was kept, because someone changed it after you deleted it.", 409);
     const res = await dav(cfg, "DELETE", found.href, { headers: found.etag ? { "If-Match": found.etag } : {} });
     if (res.ok || res.status === 404) return;
     if (res.status !== 412) throw new Refusal("It wasn't deleted. Try again in a minute.", 502);
@@ -517,8 +534,9 @@ function applyChanges(kind, old, id, changes) {
   for (const [name, check] of Object.entries(FIELDS[kind])) if (Object.hasOwn(changes, name)) next[name] = check(changes[name]);
   if (kind === "todo" && changes.tickStep) {
     // One step, found by its place and wording, so two people ticking different steps both count.
-    const { index, title, done } = changes.tickStep;
-    if (next.steps[index]?.title !== title) throw new Refusal("The steps have changed since you opened this. Have another look.", 409);
+    const { title, done } = changes.tickStep;
+    const index = next.steps[changes.tickStep.index]?.title === title ? changes.tickStep.index : next.steps.findIndex((s) => s.title === title);
+    if (index < 0) throw new Refusal("The steps have changed since you opened this. Have another look.", 409);
     next.steps = next.steps.map((s, i) => (i === index ? { ...s, done: done === true } : s));
   }
   if (!next.title) throw new Refusal("Give it a title.");
@@ -531,24 +549,31 @@ function applyChanges(kind, old, id, changes) {
   return next;
 }
 
-async function editPlanner(cfg, body) {
-  const { kind, op, id } = body;
+/** Refuses anything that isn't a change to a To-Do or Timeline item. */
+function checkEdit({ kind, op, id, changes }) {
   if (!Object.hasOwn(KINDS, kind) || typeof id !== "string" || !/^[\w@.:{}+-]{1,200}$/.test(id)) throw new Refusal("That change didn't make sense.");
+  if (op !== "delete" && (op !== "save" || !changes || typeof changes !== "object")) throw new Refusal("That change didn't make sense.");
+}
+
+/** `at` is set for a change that was kept while the computer was off: when it was made. */
+async function editPlanner(cfg, body, at) {
+  checkEdit(body);
+  const { kind, op, id, changes } = body;
   if (op === "delete") {
-    await remove(cfg, kind, id);
+    await remove(cfg, kind, id, at);
     // A Timeline item's To-Dos are kept and just unlinked.
     if (kind === "timeline") await updateAll(cfg, "todo", (t) => t.timelineId === id, { timelineId: null });
     return { ok: true };
   }
-  const changes = body.changes;
-  if (op !== "save" || !changes || typeof changes !== "object") throw new Refusal("That change didn't make sense.");
   if (kind === "todo" && changes.timelineId && !(await listAll(cfg, "timeline")).some((x) => x.item.id === changes.timelineId)) {
     throw new Refusal("That Timeline item has been deleted. Pick another one.", 409);
   }
   const item = await update(cfg, kind, id, (old) => {
     if (!old && body.isNew !== true) throw new Refusal("Someone deleted this. Reload to see the latest.", 409);
-    return applyChanges(kind, old, id, changes);
-  });
+    // Someone changed it after this was made: only touch what they left alone.
+    const kept = at && old && isNewer(old, at) ? Object.fromEntries(Object.entries(changes).filter(([k]) => k === "tickStep" || same(old[k], body.before?.[k]))) : changes;
+    return Object.keys(kept).length ? applyChanges(kind, old, id, kept) : null;
+  }, at);
   return { item };
 }
 
@@ -565,10 +590,13 @@ async function postiz(cfg, method, path, body) {
       signal: AbortSignal.timeout(20000),
     });
   } catch {
+    // A change may have got there even though the answer didn't, so only a read is safe to repeat.
+    if (method === "GET") throw new Offline("Couldn't reach Postiz just now. Try again in a minute.");
     throw new Refusal("Couldn't reach Postiz. Reload and check the schedule before trying again.", 503);
   }
-  if (res.status === 401 || res.status === 403) throw new Refusal("Postiz refused the phone site's key. It may have been replaced.", 502);
-  if (res.status === 429) throw new Refusal("Postiz has had too many requests this hour. Try again later.", 503);
+  if (method === "GET" && (res.status >= 500 || (res.status >= 300 && res.status < 400))) throw new Offline("Postiz is offline just now. Try again in a minute.");
+  if (res.status === 401 || res.status === 403) throw later(new Refusal("Postiz refused the phone site's key. It may have been replaced.", 502));
+  if (res.status === 429) throw later(new Refusal("Postiz has had too many requests this hour. Try again later.", 503));
   if (method === "DELETE" && res.status === 404) return null;
   if (!res.ok) throw new Refusal(res.status >= 500 || res.status < 400 ? "Postiz is offline just now. Try again in a minute." : "Postiz didn't accept that change.", 502);
   return res.json().catch(() => null);
@@ -624,6 +652,30 @@ function newCopy(post, changes) {
   };
 }
 
+/** Whether a post can be changed like this right now. Gives the new time and caption. */
+function checkPost(post, body) {
+  const { op } = body;
+  if (!["hold", "resume", "delete", "change"].includes(op)) throw new Refusal("That change didn't make sense.");
+  if (!post) throw new Refusal("That post isn't in the schedule any more. Reload to see the latest.", 409);
+  if (!["QUEUE", "DRAFT"].includes(post.state)) throw new Refusal("This post has already gone out or failed, so it can't be changed here.", 409);
+  const soon = Date.now() + LOCKED_MS;
+  const passed = Date.parse(post.publishDate) < soon;
+  if (post.state === "QUEUE" && passed) throw new Refusal("This post is about to go out, so it can't be changed now.", 409);
+  if (op === "resume" && passed) throw new Refusal("That time has passed. Pick a new time first.");
+  if (op !== "change") return {};
+
+  const asDraft = post.state === "DRAFT" && body.schedule !== true;
+  let date = null;
+  if (body.date != null) {
+    const ms = typeof body.date === "string" ? Date.parse(body.date) : NaN;
+    if (Number.isNaN(ms)) throw new Refusal("Pick a day and time.");
+    if (ms < soon && !asDraft) throw new Refusal("Pick a time that's still to come.");
+    date = new Date(ms).toISOString();
+  }
+  if (!date && !asDraft && passed) throw new Refusal("That time has passed. Pick a new time first.");
+  return { date, asDraft, caption: body.caption == null ? null : (text(body.caption, 10000, "The caption") ?? "") };
+}
+
 async function editPost(cfg, accounts, body) {
   if (!cfg.key) throw new Refusal("The schedule can't be changed from the phone yet.", 409);
   const { op, id } = body;
@@ -631,12 +683,9 @@ async function editPost(cfg, accounts, body) {
   const all = await livePosts(cfg, accounts, op === "change");
   // Only a post this group can see.
   const post = all.find((p) => p.id === id);
-  if (!post) throw new Refusal("That post isn't in the schedule any more. Reload to see the latest.", 409);
-  if (!["QUEUE", "DRAFT"].includes(post.state)) throw new Refusal("This post has already gone out or failed, so it can't be changed here.", 409);
-  if (post.state === "QUEUE" && Date.parse(post.publishDate) < Date.now() + LOCKED_MS) throw new Refusal("This post is about to go out, so it can't be changed now.", 409);
+  const changes = checkPost(post, body);
 
   if (op === "hold" || op === "resume") {
-    if (op === "resume" && Date.parse(post.publishDate) < Date.now() + LOCKED_MS) throw new Refusal("That time has passed. Pick a new time first.");
     await postiz(cfg, "PUT", `/posts/${id}/status`, { status: op === "hold" ? "draft" : "schedule" });
     return { ok: true };
   }
@@ -649,20 +698,8 @@ async function editPost(cfg, accounts, body) {
     await postiz(cfg, "DELETE", `/posts/${id}`);
     return finish(cfg, id, null);
   }
-  if (op !== "change") throw new Refusal("That change didn't make sense.");
-
-  const asDraft = post.state === "DRAFT" && body.schedule !== true;
-  let date = null;
-  if (body.date != null) {
-    const ms = typeof body.date === "string" ? Date.parse(body.date) : NaN;
-    if (Number.isNaN(ms)) throw new Refusal("Pick a day and time.");
-    if (ms < Date.now() + LOCKED_MS && !asDraft) throw new Refusal("Pick a time that's still to come.");
-    date = new Date(ms).toISOString();
-  }
-  if (!date && !asDraft && Date.parse(post.publishDate) < Date.now() + LOCKED_MS) throw new Refusal("That time has passed. Pick a new time first.");
-  const caption = body.caption == null ? null : (text(body.caption, 10000, "The caption") ?? "");
   // The new copy goes in first, so a failure on the way never loses the post.
-  const copy = newCopy(post, { date, caption, asDraft });
+  const copy = newCopy(post, changes);
   const made = await postiz(cfg, "POST", "/posts", copy);
   const newId = Array.isArray(made) ? made[0]?.postId : null;
   if (typeof newId !== "string") throw new Refusal("Postiz didn't confirm the change. Reload and check the schedule before trying again.", 502);
@@ -687,42 +724,251 @@ async function finish(cfg, id, to) {
   }
 }
 
-/** The newest To-Dos, Timeline, people and posts, read from the servers themselves. */
-async function live(cfg, email, accounts) {
-  const [todos, timeline, team, posts] = await Promise.all([
-    listAll(cfg, "todo"),
-    listAll(cfg, "timeline"),
-    readTeam(cfg),
-    cfg.key ? livePosts(cfg, accounts).catch(() => null) : null,
+// Changes waiting for the computer
+//
+// The lists and Postiz run on someone's computer. While it's off, changes are kept in
+// the WAITING database (tables in mobile/waiting.sql) and shown on every phone. They go
+// through in the order they were made: when anyone next opens the site, or within a
+// minute of the computer coming back, because mobile/cron/worker.js asks every minute.
+// Without WAITING, a change made while the computer is off is refused instead.
+
+/** Tries per visit. Each takes several requests and Cloudflare allows 50. */
+const APPLY_AT_ONCE = 5;
+/** Someone else is sending it. After this long they must have been cut off. */
+const CLAIM_MS = 2 * 60 * 1000;
+const MAX_WAITING = 300;
+
+const waitingFor = async (env, group) =>
+  env.WAITING
+    ? (await env.WAITING.prepare("SELECT n, kind, who, label, body, at, claimed FROM waiting WHERE grp = ? AND problem IS NULL ORDER BY n").bind(group).all()).results.map((r) => ({ ...r, body: JSON.parse(r.body) }))
+    : [];
+
+const accountsOf = async (env, group) => ((await kvJson(env, `g/${group}/snapshot.json`))?.accounts ?? []).map((a) => a.id);
+
+/** Sends what's waiting, oldest first. Lists and posts wait separately, since either can be back first. */
+async function applyWaiting(env, cfg, group) {
+  const rows = await waitingFor(env, group);
+  if (!rows.length) return;
+  const db = env.WAITING;
+  const run = (sql, ...args) => db.prepare(sql).bind(...args).run();
+  const fail = (row, why) => run("UPDATE waiting SET problem = ? WHERE n = ?", why, row.n);
+  const accounts = rows.some((r) => r.kind === "post") ? await accountsOf(env, group) : [];
+  const stopped = new Set();
+  let left = APPLY_AT_ONCE;
+  for (const row of rows) {
+    if (stopped.has(row.kind)) continue;
+    if (!left--) return;
+    const now = Date.now();
+    // Only one visit sends each change.
+    const mine = await db.prepare("UPDATE waiting SET claimed = ? WHERE n = ? AND (claimed IS NULL OR claimed < ?) RETURNING n").bind(now, row.n, now - CLAIM_MS).first();
+    if (!mine) {
+      stopped.add(row.kind);
+      continue;
+    }
+    if (row.claimed && row.kind === "post") {
+      // Cut off halfway last time. Sending it again could post twice.
+      await fail(row, "It may not have gone through. Check the schedule.");
+      continue;
+    }
+    try {
+      const done = row.kind === "list" ? await editPlanner(cfg, row.body, row.at) : await editPost(cfg, accounts, row.body);
+      await run("DELETE FROM waiting WHERE n = ?", row.n);
+      // A changed post has a new id; later changes to it must follow.
+      const from = row.body.id;
+      if (row.kind === "post" && done.id && done.id !== from) {
+        for (const r of rows) if (r.kind === "post" && r.body.id === from) r.body.id = done.id;
+        await run("UPDATE waiting SET body = json_set(body, '$.id', ?) WHERE grp = ? AND kind = 'post' AND json_extract(body, '$.id') = ?", done.id, group, from);
+      }
+    } catch (e) {
+      if (e?.retry) {
+        await run("UPDATE waiting SET claimed = NULL WHERE n = ?", row.n);
+        stopped.add(row.kind);
+      } else {
+        if (!(e instanceof Refusal)) console.error(e?.stack ?? e);
+        await fail(row, e instanceof Refusal ? e.message : "Something went wrong with it.");
+      }
+    }
+  }
+}
+
+/** The lists and posts from the servers, or the last ones seen when the computer is off. */
+async function newest(env, cfg, group) {
+  const snap = (await kvJson(env, `g/${group}/snapshot.json`)) ?? {};
+  const accounts = (snap.accounts ?? []).map((a) => a.id);
+  const orOffline = (work) => work.catch((e) => (e?.retry ? e : Promise.reject(e)));
+  const [lists, livePost] = await Promise.all([
+    orOffline(Promise.all([listAll(cfg, "todo"), listAll(cfg, "timeline"), readTeam(cfg)])),
+    cfg.key ? orOffline(livePosts(cfg, accounts)).catch((e) => e) : null,
   ]);
-  const people = team?.people ?? [];
-  const me = people.find((p) => p.email?.toLowerCase() === email);
+  if (lists instanceof Error && !(env.WAITING && lists instanceof Offline)) throw lists;
+  const now = new Date().toISOString();
+  const row = env.WAITING ? await env.WAITING.prepare("SELECT body FROM seen WHERE grp = ?").bind(group).first() : null;
+  const seen = row ? JSON.parse(row.body) : null;
+  let out;
+  if (!(lists instanceof Error)) {
+    const [todos, timeline, team] = lists;
+    out = { at: now, todos: todos.map((x) => x.item), timeline: timeline.map((x) => x.item), people: team?.people ?? [], projects: team?.projects ?? [], offline: false };
+  } else {
+    const people = seen?.people ?? [];
+    // The desktop app's copy can be newer than the last one a phone saw. It has names, not ids.
+    const fromSnap = !seen || snap.generatedAt > seen.at;
+    if (fromSnap && !Array.isArray(snap.todos)) throw lists;
+    const idOf = (who) => people.find((p) => p.name === who)?.id ?? who;
+    out = {
+      at: fromSnap ? snap.generatedAt : seen.at,
+      todos: fromSnap ? snap.todos.map((t) => ({ ...t, steps: t.steps ?? [], assignee: idOf(t.assignee) })) : seen.todos,
+      timeline: fromSnap ? snap.timeline : seen.timeline,
+      people,
+      projects: seen?.projects ?? [],
+      offline: true,
+    };
+  }
+  if (Array.isArray(livePost)) Object.assign(out, { posts: livePost.map(snapPost), postsAt: now });
+  else if (cfg.key) {
+    const fromSnap = !seen?.postsAt || (snap.scheduleFresh && snap.generatedAt > seen.postsAt);
+    Object.assign(out, fromSnap ? { posts: snap.posts ?? [], postsAt: null } : { posts: seen.posts, postsAt: seen.postsAt });
+    out.postsOffline = livePost instanceof Offline && !!env.WAITING;
+  }
+  if (env.WAITING && !out.offline) {
+    const { offline, postsOffline, ...copy } = out;
+    copy.people = copy.people.map(({ id, name, color, email }) => ({ id, name, color, email }));
+    await env.WAITING.prepare("INSERT OR REPLACE INTO seen (grp, body) VALUES (?, ?)").bind(group, JSON.stringify(copy)).run();
+  }
+  out.canPost = Array.isArray(livePost) || !!out.postsOffline;
+  return out;
+}
+
+/** Shows a waiting change as if it had gone through. */
+function overlay(view, { kind, body }) {
+  if (kind === "post") {
+    view.posts = (view.posts ?? []).flatMap((p) => {
+      if (p.id !== body.id) return [p];
+      if (body.op === "delete") return [];
+      if (body.op !== "change") return [{ ...p, state: body.op === "hold" ? "DRAFT" : "QUEUE" }];
+      return [{ ...p, publishDate: body.date ?? p.publishDate, caption: body.caption ?? p.caption, state: body.schedule === true ? "QUEUE" : p.state }];
+    });
+    return;
+  }
+  const list = body.kind === "todo" ? "todos" : "timeline";
+  const old = view[list].find((x) => x.id === body.id) ?? null;
+  if (body.op === "delete") {
+    view[list] = view[list].filter((x) => x !== old);
+    if (list === "timeline") view.todos = view.todos.map((t) => (t.timelineId === body.id ? { ...t, timelineId: null } : t));
+    return;
+  }
+  if (!old && body.isNew !== true) return;
+  try {
+    const next = applyChanges(body.kind, old, body.id, body.changes);
+    view[list] = old ? view[list].map((x) => (x === old ? next : x)) : [...view[list], next];
+  } catch {
+    // It no longer fits. Its sender hears about it when it's sent.
+  }
+}
+
+async function currentView(env, cfg, group) {
+  const view = await newest(env, cfg, group);
+  const rows = await waitingFor(env, group);
+  rows.forEach((r) => overlay(view, r));
+  return { view, rows };
+}
+
+/** Keeps a change until the computer is back. Checked now against the last known lists, so mistakes show straight away. */
+async function keep(env, cfg, group, email, kind, body) {
+  const { view, rows } = await currentView(env, cfg, group);
+  if (rows.length >= MAX_WAITING) throw new Refusal("Too many changes are waiting for the computer to come back on.", 503);
+  const kept = { ...body };
+  let label;
+  if (kind === "post") {
+    if (!cfg.key) throw new Refusal("The schedule can't be changed from the phone yet.", 409);
+    const post = view.posts?.find((p) => p.id === body.id);
+    checkPost(post, body);
+    label = post.caption.replace(/<[^>]+>/g, " ").trim().slice(0, 60) || "A post";
+  } else {
+    checkEdit(body);
+    const old = view[body.kind === "todo" ? "todos" : "timeline"].find((x) => x.id === body.id) ?? null;
+    label = old?.title;
+    if (body.op === "save") {
+      if (!old && body.isNew !== true) throw new Refusal("Someone deleted this. Reload to see the latest.", 409);
+      const { changes } = body;
+      if (body.kind === "todo" && changes.timelineId && !view.timeline.some((i) => i.id === changes.timelineId)) throw new Refusal("That Timeline item has been deleted. Pick another one.", 409);
+      label = applyChanges(body.kind, old, body.id, changes).title;
+      // What it said before, to spot what others change meanwhile.
+      kept.before = old ? Object.fromEntries(Object.keys(changes).filter((k) => k !== "tickStep").map((k) => [k, old[k] ?? null])) : {};
+    }
+  }
+  await env.WAITING.prepare("INSERT INTO waiting (grp, kind, who, label, body, at) VALUES (?, ?, ?, ?, ?, ?)")
+    .bind(group, kind, email, label ?? "An item", JSON.stringify(kept), new Date().toISOString())
+    .run();
+  return { ok: true, waiting: true };
+}
+
+/** Makes a change now if the computer is on, or keeps it for later. Never ahead of one already waiting. */
+async function change(env, cfg, group, email, kind, body) {
+  if (env.WAITING) {
+    await applyWaiting(env, cfg, group);
+    if ((await waitingFor(env, group)).some((r) => r.kind === kind)) return keep(env, cfg, group, email, kind, body);
+  }
+  try {
+    return kind === "list" ? await editPlanner(cfg, body) : await editPost(cfg, await accountsOf(env, group), body);
+  } catch (e) {
+    if (!env.WAITING || !(e instanceof Offline)) throw e;
+    return keep(env, cfg, group, email, kind, body);
+  }
+}
+
+/** What the phone shows: the newest lists and posts, with anything still waiting already in place. */
+async function live(env, cfg, group, email) {
+  await applyWaiting(env, cfg, group);
+  const { view, rows } = await currentView(env, cfg, group);
+  const { people } = view;
   const nameOf = (who) => people.find((p) => p.id === who || p.name?.toLowerCase() === who?.trim().toLowerCase())?.name ?? who;
+  const problems = env.WAITING ? (await env.WAITING.prepare("SELECT n, label, problem FROM waiting WHERE grp = ? AND who = ? AND problem IS NOT NULL ORDER BY n").bind(group, email).all()).results : [];
   return {
-    todos: todos.map(({ item }) => ({ ...item, assignee: item.assignee && nameOf(item.assignee) })),
-    timeline: timeline.map((x) => x.item),
+    todos: view.todos.map((t) => ({ ...t, assignee: t.assignee && nameOf(t.assignee) })),
+    timeline: view.timeline,
     // Emails, logins and the calendar link's secret stay here.
     people: people.map(({ id, name, color }) => ({ id, name, color })),
-    projects: (team?.projects ?? []).filter((p) => !p.archived).map(({ id, name }) => ({ id, name })),
-    me: me?.name ?? null,
-    posts: posts && posts.map(snapPost),
-    canPost: !!posts,
+    projects: view.projects.filter((p) => !p.archived).map(({ id, name }) => ({ id, name })),
+    me: people.find((p) => p.email?.toLowerCase() === email)?.name ?? null,
+    posts: view.canPost ? view.posts : null,
+    canPost: view.canPost,
+    offline: view.offline || !!view.postsOffline,
+    waiting: rows.length,
+    problems,
   };
 }
 
-async function editing(request, env, url, id, action, email) {
-  const cfg = editingFor(env, id);
+/** Asked every minute by mobile/cron/worker.js. It only sends changes people already made, so anyone may ask. */
+async function applyAll(env) {
+  let groups = [];
+  try {
+    groups = Object.keys(JSON.parse(env.EDITING || "{}"));
+  } catch {
+    // answered as nothing to do
+  }
+  if (!env.WAITING) return;
+  for (const { grp } of (await env.WAITING.prepare("SELECT DISTINCT grp FROM waiting WHERE problem IS NULL").all()).results) {
+    const cfg = groups.includes(grp) ? editingFor(env, grp) : null;
+    if (cfg) await applyWaiting(env, cfg, grp);
+  }
+}
+
+async function editing(request, env, url, group, action, email) {
+  const cfg = editingFor(env, group);
   if (!cfg) return json({ error: "view-only", message: "This group can only be changed in the desktop app." }, 404);
-  const accounts = ((await kvJson(env, `g/${id}/snapshot.json`))?.accounts ?? []).map((a) => a.id);
   try {
     if (action === "live.json") {
       if (request.method !== "GET") return new Response("Method not allowed", { status: 405 });
-      return json(await live(cfg, email, accounts));
+      return json(await live(env, cfg, group, email));
     }
     if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
     const body = await ownJson(request, url, 40000);
     if (!body) return json({ error: "bad-request", message: "That change didn't make sense." }, 400);
-    return json(action === "edit" ? await editPlanner(cfg, body) : await editPost(cfg, accounts, body));
+    if (body.op === "seen-problem" && env.WAITING) {
+      await env.WAITING.prepare("DELETE FROM waiting WHERE n = ? AND grp = ? AND who = ? AND problem IS NOT NULL").bind(Number(body.n) || 0, group, email).run();
+      return json({ ok: true });
+    }
+    return json(await change(env, cfg, group, email, action === "edit" ? "list" : "post", body));
   } catch (e) {
     if (e instanceof Refusal) return json({ error: "refused", message: e.message }, e.status);
     console.error(e?.stack ?? e);
@@ -751,7 +997,12 @@ export default {
 
     // "Add to my calendar" feeds: /feed/<secret>.ics, read-only, published by the desktop app.
     // Calendar apps can't sign in to Cloudflare Access, so this path is the only one Access lets through.
+    // The every-minute nudge for waiting changes can't either.
     if (url.pathname.startsWith("/feed/")) {
+      if (url.pathname === "/feed/apply" && request.method === "POST") {
+        await applyAll(env);
+        return new Response(null, { status: 204 });
+      }
       const feed = url.pathname.match(/^\/feed\/([a-z0-9]{24,64})\.ics$/);
       const body = feed && request.method === "GET" && env.SNAPSHOTS ? await env.SNAPSHOTS.get(`feed/${feed[1]}.ics`) : null;
       return body === null ? new Response("Not found", { status: 404, headers: { "X-Robots-Tag": "noindex" } }) : new Response(body, { headers: ICS_HEADERS });
@@ -770,8 +1021,8 @@ export default {
     const isData = url.pathname === "/groups.json" || url.pathname === "/research.json" || snap || url.pathname.startsWith("/g/");
     if (!isData) return env.ASSETS.fetch(request);
 
-    const change = url.pathname.match(/^\/g\/([A-Za-z0-9-]+)\/(live\.json|edit|post)$/);
-    if (!change && request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
+    const edits = url.pathname.match(/^\/g\/([A-Za-z0-9-]+)\/(live\.json|edit|post)$/);
+    if (!edits && request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
     const email = await signedInEmail(request);
     if (!email) return json({ error: "signed-out", message: "Your sign-in has expired. Reload to sign in again." }, 401);
 
@@ -792,9 +1043,9 @@ export default {
       return json(groups.filter((g) => g && mayView(email, g.id, access, groups)));
     }
 
-    if (change) {
-      if (!mayView(email, change[1], access, groups)) return json(NOT_YOURS, 403);
-      return editing(request, env, url, change[1], change[2], email);
+    if (edits) {
+      if (!mayView(email, edits[1], access, groups)) return json(NOT_YOURS, 403);
+      return editing(request, env, url, edits[1], edits[2], email);
     }
 
     const id = snap && /^[A-Za-z0-9-]+$/.test(snap[1]) ? snap[1] : null;

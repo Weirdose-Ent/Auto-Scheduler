@@ -4,6 +4,8 @@
 // Radicale (an empty, throwaway one with login phone:pw), set RADICALE=http://127.0.0.1:5232.
 import { after, before, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import worker from "./public/_worker.js";
 
 const { parseIcs, todoFrom, itemFrom, toIcs } = worker._test;
@@ -57,9 +59,23 @@ function cal(url, init) {
 const direct = (method, path, body, headers = {}) =>
   cal(path.startsWith("http") ? path : `${CAL}-${path}`, { method, body, headers: { Authorization: `Basic ${btoa("phone:pw")}`, ...headers } });
 
+// ---- Cloudflare's D1, on Node's own SQLite ----
+function d1() {
+  const db = new DatabaseSync(":memory:");
+  db.exec(readFileSync(new URL("./waiting.sql", import.meta.url), "utf8"));
+  const prepare = (sql, args = []) => ({
+    bind: (...a) => prepare(sql, a),
+    all: async () => ({ results: db.prepare(sql).all(...args) }),
+    first: async () => db.prepare(sql).get(...args) ?? null,
+    run: async () => void db.prepare(sql).run(...args),
+  });
+  return { prepare };
+}
+
 // ---- a stand-in Postiz ----
-let posts, calls, failDelete, withoutAttachments;
+let posts, calls, failDelete, withoutAttachments, postizDown, copies;
 async function fakePostiz(url, init) {
+  if (postizDown) return new Response("error code: 1033", { status: 530 });
   if (new Headers(init.headers).get("Authorization") !== "pz-key") return new Response("", { status: 401 });
   const { pathname, searchParams } = new URL(url);
   const path = pathname.replace("/api/public/v1", "");
@@ -70,8 +86,9 @@ async function fakePostiz(url, init) {
     return Response.json({ posts: posts.map(({ attachments, ...p }) => ({ ...p, ...(full && { attachments }) })) });
   }
   if (init.method === "POST") {
-    posts.push({ id: "new1", content: body.posts[0].value[0].content, publishDate: body.date, state: "QUEUE", settings: body.posts[0].settings, attachments: body.posts[0].value[0].image, integration: body.posts[0].integration });
-    return Response.json([{ postId: "new1", integration: "a" }]);
+    const made = `new${++copies}`;
+    posts.push({ id: made, content: body.posts[0].value[0].content, publishDate: body.date, state: "QUEUE", settings: body.posts[0].settings, attachments: body.posts[0].value[0].image, integration: body.posts[0].integration });
+    return Response.json([{ postId: made, integration: "a" }]);
   }
   const id = path.split("/")[2];
   if (init.method === "PUT") posts.find((p) => p.id === id).state = body.status === "draft" ? "DRAFT" : "QUEUE";
@@ -103,7 +120,7 @@ after(() => void (globalThis.fetch = realFetch));
 const TEAM_JSON = { people: [{ id: "jo", name: "Jo", color: "blue", email: "jo@example.com", login: "JoLogin" }], projects: [{ id: "w", name: "Winter & <co>" }, { id: "old", name: "Old", archived: true }], postProjects: { p1: "w" }, feedToken: "sekret", updatedAt: "2026-12-01T00:00:00Z" };
 beforeEach(async () => {
   [files, etags, calDown, beforePut, team] = [new Map(), 0, false, null, JSON.stringify(TEAM_JSON)];
-  [calls, failDelete, withoutAttachments] = [[], null, false];
+  [calls, failDelete, withoutAttachments, postizDown, copies] = [[], null, false, false, 0];
   const soon = (h) => new Date(Date.now() + h * 3600e3).toISOString();
   posts = [
     { id: "p1", content: "<p>Hello</p>", publishDate: soon(24), state: "QUEUE", settings: '{"__type":"instagram","post_type":"post"}', group: "g1", attachments: [{ id: "m", path: "https://m/v.mp4", thumbnailTimestamp: 1500 }], integration: { id: "ig", providerIdentifier: "instagram" } },
@@ -290,4 +307,129 @@ test("hold, put back and delete a post", async () => {
   assert.equal((await call("/g/a/post", { op: "delete", id: "p1" })).status, 409);
   const l = await live();
   assert.deepEqual([l.posts, l.canPost], [null, false], "To-Dos still work without Postiz");
+});
+
+// ---- the computer is off ----
+const off = () => void (calDown = postizDown = true);
+const on = () => void (calDown = postizDown = false);
+const nudge = () => worker.fetch(new Request(`${SITE}/feed/apply`, { method: "POST" }), env);
+const setTodo = (t) => direct("PUT", `todo/${t.id}.ics`, toIcs("todo", { done: false, steps: [], ...t }), { "Content-Type": "text/calendar" });
+
+test("changes made while the computer is off show on every phone, and go through when it's back", async () => {
+  env.WAITING = d1();
+  await add("timeline", "c1", { title: "Drop", kind: "campaign", start: "2027-01-01" });
+  await add("todo", "t1", { title: "Film", timelineId: "c1", steps: [{ title: "A" }, { title: "B" }] });
+  await add("todo", "t2", { title: "Old" });
+  await live();
+  off();
+  assert.equal((await save("todo", "t1", { due: "2027-01-05" })).body.waiting, true);
+  await save("todo", "t1", { tickStep: { index: 1, title: "B", done: true } });
+  await add("todo", "t3", { title: "New", assignee: "jo" });
+  await save("todo", "t3", { notes: "and more" });
+  await call("/g/a/edit", { kind: "todo", op: "delete", id: "t2" });
+  await call("/g/a/post", { op: "change", id: "p1", caption: "First" });
+  const date = new Date(Date.now() + 48 * 3600e3).toISOString();
+  await call("/g/a/post", { op: "change", id: "p1", date });
+
+  const check = (l) => {
+    assert.deepEqual(l.todos.map((t) => [t.id, t.title, t.due, t.assignee, t.notes]).sort(), [["t1", "Film", "2027-01-05", null, null], ["t3", "New", null, "Jo", "and more"]]);
+    assert.equal(l.todos.find((t) => t.id === "t1").steps[1].done, true);
+    const p = l.posts.find((x) => ["p1", "new1"].includes(x.id));
+    assert.deepEqual([p.caption, p.publishDate, l.me, l.problems], ["First", date, "Jo", []]);
+  };
+  let l = await live();
+  check(l);
+  assert.deepEqual([l.offline, l.waiting], [true, 7]);
+  assert.equal((await add("todo", "t9", { title: "" })).status, 400, "mistakes show straight away");
+  assert.equal((await save("todo", "t2", { done: true })).status, 409, "deleted on another phone");
+  assert.equal((await call("/g/a/post", { op: "delete", id: "close" })).status, 409);
+  assert.equal((await nudge()).status, 204);
+  assert.equal((await live()).waiting, 7, "still off, nothing lost");
+
+  on();
+  for (let i = 0; i < 2; i++) await nudge();
+  assert.deepEqual(calls.map((c) => c.slice(0, 2)), [["POST", "/posts"], ["DELETE", "/posts/p1"], ["POST", "/posts"], ["DELETE", "/posts/new1"]], "the second change follows the first one's new copy");
+  l = await live();
+  assert.deepEqual([l.offline, l.waiting, l.todos.length], [false, 0, 2]);
+  const p = l.posts.find((x) => x.id === "new2");
+  assert.deepEqual([p.caption, p.publishDate], ["First", date]);
+  assert.equal(l.todos.find((t) => t.id === "t1").steps[1].done, true);
+});
+
+test("a waiting change never undoes a newer one made on a computer", async () => {
+  env.WAITING = d1();
+  await setTodo({ id: "t1", title: "Film", due: "2027-01-01", updatedAt: "2026-12-10T12:00:00Z" });
+  await setTodo({ id: "t2", title: "Drop me", updatedAt: "2026-12-10T12:00:00Z" });
+  await live();
+  off();
+  await save("todo", "t1", { due: "2027-02-02", notes: "phone" });
+  await call("/g/a/edit", { kind: "todo", op: "delete", id: "t2" });
+  on();
+  const soon = new Date(Date.now() + 60e3).toISOString();
+  await setTodo({ id: "t1", title: "Film it", due: "2027-03-03", updatedAt: soon });
+  await setTodo({ id: "t2", title: "Kept", updatedAt: soon });
+  await nudge();
+  const l = await live();
+  const t = l.todos.find((x) => x.id === "t1");
+  assert.deepEqual([t.title, t.due, t.notes], ["Film it", "2027-03-03", "phone"]);
+  assert.deepEqual(l.problems.map((p) => p.label), ["Drop me"]);
+  assert.ok(l.todos.some((x) => x.title === "Kept"));
+  assert.equal(l.waiting, 0);
+  await call("/g/a/edit", { op: "seen-problem", n: l.problems[0].n });
+  assert.deepEqual((await live()).problems, []);
+});
+
+test("a change is stamped with when it was made, so a computer's later edit still wins there", async () => {
+  env.WAITING = d1();
+  await setTodo({ id: "t1", title: "Film", updatedAt: "2026-12-10T12:00:00Z" });
+  off();
+  // Nothing seen yet and no snapshot: there's nothing to show or check against.
+  assert.equal((await save("todo", "t1", { done: true })).status, 503);
+  on();
+  await live();
+  off();
+  const made = Date.now();
+  await save("todo", "t1", { done: true });
+  on();
+  await new Promise((r) => setTimeout(r, 1500));
+  await nudge();
+  const t = (await live()).todos[0];
+  assert.ok(t.done && Date.parse(t.updatedAt) <= made + 50);
+});
+
+test("a post that went out before its waiting change is left alone, and its sender is told", async () => {
+  env.WAITING = d1();
+  await live();
+  off();
+  await call("/g/a/post", { op: "hold", id: "p1" });
+  await add("todo", "t1", { title: "Unrelated" });
+  calDown = false; // the lists are back before Postiz
+  let l = await live();
+  assert.deepEqual([l.waiting, l.offline, l.posts.find((p) => p.id === "p1").state, l.todos.length], [1, true, "DRAFT", 1]);
+  posts[0].state = "PUBLISHED";
+  on();
+  l = await live();
+  assert.deepEqual(calls, []);
+  assert.equal(l.problems.length, 1);
+  assert.match(l.problems[0].problem, /already gone out/);
+  assert.deepEqual((await call("/g/a/live.json", null, { who: SAM })).status, 403);
+});
+
+test("two visits at once send a waiting change once, and a cut-off post is never sent twice", async () => {
+  env.WAITING = d1();
+  await live();
+  off();
+  await call("/g/a/post", { op: "change", id: "p1", caption: "Once" });
+  on();
+  await Promise.all([nudge(), nudge(), live()]);
+  assert.equal(calls.filter((c) => c[0] === "POST").length, 1);
+
+  off();
+  await live();
+  await call("/g/a/post", { op: "change", id: "new1", caption: "Again" });
+  await env.WAITING.prepare("UPDATE waiting SET claimed = ?").bind(Date.now() - 10 * 60e3).run();
+  on();
+  const l = await live();
+  assert.equal(calls.filter((c) => c[0] === "POST").length, 1);
+  assert.match(l.problems[0].problem, /Check the schedule/);
 });

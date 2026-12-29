@@ -16,6 +16,12 @@ export type Live = {
   me: string | null;
   posts: SnapshotPost[] | null;
   canPost: boolean;
+  /** The computer the lists and Postiz run on is off, so changes wait for it. */
+  offline?: boolean;
+  /** How many changes are waiting. */
+  waiting?: number;
+  /** This person's changes that couldn't go through once it was back. */
+  problems?: { n: number; label: string; problem: string }[];
 };
 
 export type TodoChanges = Partial<Omit<Todo, "id">> & { tickStep?: { index: number; title: string; done: boolean } };

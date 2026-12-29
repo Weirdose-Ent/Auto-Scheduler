@@ -266,3 +266,5 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 .people .pill.on::before { background: #fff; }
 /* Room for the + button at the end of a list. */
 .app .page { padding-bottom: 88px; }
+.problem { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.problem .link-btn { flex: none; padding: 0 4px; }
