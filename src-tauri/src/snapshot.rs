@@ -7,6 +7,7 @@ use crate::groups::Group;
 use crate::metrics::PostTable;
 use crate::planner::{TimelineItem, Todo};
 use crate::postiz::{Integration, Post};
+use crate::team::Project;
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use std::fs;
@@ -23,6 +24,7 @@ pub struct Snapshot {
     pub posts: Vec<SnapPost>,
     pub todos: Vec<Todo>,
     pub timeline: Vec<TimelineItem>,
+    pub projects: Vec<Project>,
     pub analytics: Analytics,
 }
 
@@ -115,11 +117,12 @@ pub struct Parts {
     pub posts: Vec<Post>,
     pub todos: Vec<Todo>,
     pub timeline: Vec<TimelineItem>,
+    pub projects: Vec<Project>,
     pub analytics: Analytics,
 }
 
 pub fn build(group: &Group, parts: Parts, fresh: bool, now: DateTime<Utc>) -> Snapshot {
-    let Parts { accounts, posts, todos, timeline, mut analytics } = parts;
+    let Parts { accounts, posts, todos, timeline, projects, mut analytics } = parts;
     let accounts: Vec<Integration> = accounts.into_iter().filter(|a| !a.disabled).collect();
     let posts = posts
         .iter()
@@ -147,6 +150,7 @@ pub fn build(group: &Group, parts: Parts, fresh: bool, now: DateTime<Utc>) -> Sn
         posts,
         todos,
         timeline,
+        projects,
         analytics,
     }
 }
@@ -194,7 +198,7 @@ mod tests {
         }
     }
     fn parts(accts: &[&str], posts: Vec<Post>) -> Parts {
-        Parts { accounts: accts.iter().map(|a| integ(a)).collect(), posts, todos: vec![], timeline: vec![], analytics: Analytics::default() }
+        Parts { accounts: accts.iter().map(|a| integ(a)).collect(), posts, todos: vec![], timeline: vec![], projects: vec![], analytics: Analytics::default() }
     }
     fn group(id: &str) -> Group {
         Group { id: id.into(), name: format!("Group {id}"), server: "https://p.example".into(), customer_id: None, calendar_url: None, calendar_user: None, calendar_prefix: None }
@@ -206,6 +210,15 @@ mod tests {
         assert_eq!(snap.posts.len(), 1);
         assert_eq!(snap.posts[0].account_id, "a");
         assert_eq!(snap.accounts.len(), 1);
+    }
+
+    #[test]
+    fn snapshot_carries_project_names() {
+        let mut p = parts(&["a"], vec![]);
+        p.projects = vec![Project { id: "client-meetings".into(), name: "Client meetings".into(), archived: false }];
+        let json = serde_json::to_value(build(&group("g1"), p, true, Utc::now())).unwrap();
+        assert_eq!(json["projects"][0]["name"], "Client meetings");
+        assert_eq!(json["projects"][0]["archived"], false);
     }
 
     #[test]

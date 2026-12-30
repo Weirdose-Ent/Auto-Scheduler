@@ -194,6 +194,7 @@ mod tests {
                 caption: "<p>Winter drop teaser, link in bio</p><p>#winter</p>".into(), url: None, error: None }],
             todos: vec![todo("t1", "Film studio tour", Some("2026-12-12"), Some("jem"), Some("winter-drop")), todo("t2", "No date", None, None, None)],
             timeline: vec![item],
+            projects: vec![],
             analytics: Analytics::default(),
         }
     }

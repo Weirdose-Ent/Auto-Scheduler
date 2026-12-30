@@ -86,6 +86,10 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 .filters { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; margin: 0 -16px 6px; padding-left: 16px; padding-right: 16px; scrollbar-width: none; }
 .pill { border: 1px solid var(--line); background: var(--surface); border-radius: 99px; padding: 6px 14px; min-height: 36px; white-space: nowrap; }
 .pill.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.filters.projects { position: relative; }
+.projects .pill { min-height: 44px; }
+.pill .n { margin-left: 4px; font-size: 13px; opacity: 0.75; font-variant-numeric: tabular-nums; }
+.in-project { font-weight: 600; }
 .link-btn { border: none; background: none; color: var(--accent); padding: 8px 0; min-height: 44px; font-size: 15px; }
 
 .day { margin-top: 10px; }

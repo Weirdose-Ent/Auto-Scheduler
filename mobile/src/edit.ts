@@ -1,10 +1,9 @@
 // Changes made on the phone. They go to this site's worker (mobile/public/_worker.js),
 // which saves them in the group's shared lists and in Postiz. The demo group keeps
 // its changes in the page until it's reloaded.
-import { Snapshot, SnapshotPost, TimelineItem, Todo } from "./snapshot";
+import { Project, Snapshot, SnapshotPost, TimelineItem, Todo } from "./snapshot";
 
 export type Person = { id: string; name: string; color: string };
-export type Project = { id: string; name: string };
 
 /** The newest copy, straight from the shared lists. */
 export type Live = {
@@ -47,7 +46,7 @@ export async function loadLive(groupId: string, snap: Snapshot | null): Promise<
   if (groupId === "demo") {
     const s = snap ?? (await import("./demo")).demoSnapshot();
     const people = [["leon", "Leon", "blue"], ["jem", "Jem", "pink"], ["james", "James", "red"]].map(([id, name, color]) => ({ id, name, color }));
-    return { todos: s.todos, timeline: s.timeline, posts: s.posts, people, projects: [{ id: "winter", name: "Winter launch" }], me: "Leon", canPost: true };
+    return { todos: s.todos, timeline: s.timeline, posts: s.posts, people, projects: s.projects ?? [], me: "Leon", canPost: true };
   }
   const res = await fetch(`${site(groupId)}/live.json`, { cache: "no-store" });
   if (res.status === 404) return null;

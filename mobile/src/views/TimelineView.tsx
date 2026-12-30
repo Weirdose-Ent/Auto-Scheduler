@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Snapshot, TimelineItem } from "../snapshot";
 import { shortDate, todayKey } from "../format";
 import { changed, Editor } from "../edit";
+import { defaultProject, inProject, ProjectPills, projectsOf, useProject } from "./Projects";
 import Sheet, { AddButton, EditIcon, Field } from "./Sheet";
 import { ProjectField } from "./TodoView";
 
@@ -11,7 +12,10 @@ export default function TimelineView({ snap, edit }: { snap: Snapshot; edit: Edi
   const [editing, setEditing] = useState<TimelineItem | "new" | null>(null);
   const today = new Date(new Date().toDateString());
   const items = [...snap.timeline].sort((a, b) => a.start.localeCompare(b.start));
-  const current = items.filter((i) => new Date(i.end ?? i.start) >= today);
+  const upcoming = items.filter((i) => new Date(i.end ?? i.start) >= today);
+  const projects = projectsOf(snap, edit);
+  const [project, setProject] = useProject(snap.group.id, projects);
+  const current = upcoming.filter((i) => inProject(project, i.project));
   const todosFor = (id: string) => snap.todos.filter((t) => t.timelineId === id);
 
   const months: { label: string; items: TimelineItem[] }[] = [];
@@ -25,7 +29,8 @@ export default function TimelineView({ snap, edit }: { snap: Snapshot; edit: Edi
   return (
     <section>
       <h1>Timeline</h1>
-      {current.length === 0 && <div className="empty">No upcoming events, campaigns or dates yet.</div>}
+      <ProjectPills projects={projects} value={project} onChange={setProject} count={(p) => upcoming.filter((i) => inProject(p, i.project)).length} />
+      {current.length === 0 && <div className="empty">{project && upcoming.length ? "Nothing coming up here." : "No upcoming events, campaigns or dates yet."}</div>}
       {months.map((m) => (
         <div key={m.label} className="month">
           <h2 className="day-head">{m.label}</h2>
@@ -50,7 +55,8 @@ export default function TimelineView({ snap, edit }: { snap: Snapshot; edit: Edi
                     <div className="todo-title">{i.title}</div>
                     {i.notes && <p className="caption muted">{i.notes}</p>}
                     {todos.length > 0 && (
-                      <a className="small-link" href={`#/g/${encodeURIComponent(snap.group.id)}/todo`}>
+                      // Its To-Dos can be in another project, so make sure they'll show.
+                      <a className="small-link" href={`#/g/${encodeURIComponent(snap.group.id)}/todo`} onClick={() => todos.some((t) => !inProject(project, t.project)) && setProject("")}>
                         {left === 0 ? `All ${todos.length} To-Dos done` : `${left} of ${todos.length} To-Dos left`}
                       </a>
                     )}
@@ -62,19 +68,19 @@ export default function TimelineView({ snap, edit }: { snap: Snapshot; edit: Edi
         </div>
       ))}
       {edit && <AddButton label="Add to the Timeline" onClick={() => setEditing("new")} />}
-      {edit && editing && <ItemForm item={editing === "new" ? null : editing} edit={edit} todos={editing === "new" ? 0 : todosFor(editing.id).length} onClose={() => setEditing(null)} />}
+      {edit && editing && <ItemForm item={editing === "new" ? null : editing} edit={edit} startIn={defaultProject(project)} todos={editing === "new" ? 0 : todosFor(editing.id).length} onClose={() => setEditing(null)} />}
     </section>
   );
 }
 
-function ItemForm({ item, edit, todos, onClose }: { item: TimelineItem | null; edit: Editor; todos: number; onClose: () => void }) {
+function ItemForm({ item, edit, startIn, todos, onClose }: { item: TimelineItem | null; edit: Editor; startIn: string | null; todos: number; onClose: () => void }) {
   const [before] = useState(() => ({
     title: item?.title ?? "",
     kind: item?.kind ?? ("event" as TimelineItem["kind"]),
     start: item?.start.slice(0, 10) ?? todayKey(),
     end: item?.end?.slice(0, 10) ?? null,
     notes: item?.notes ?? "",
-    project: item?.project ?? null,
+    project: item ? item.project ?? null : startIn,
   }));
   const [i, setI] = useState(before);
   const set = (patch: Partial<typeof i>) => setI((x) => ({ ...x, ...patch }));

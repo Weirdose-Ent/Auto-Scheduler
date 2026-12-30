@@ -32,6 +32,9 @@ export type Todo = {
   project?: string | null;
 };
 
+/** `archived`: finished, so it's only offered while something in it is still open. */
+export type Project = { id: string; name: string; archived?: boolean };
+
 export type TimelineItem = {
   id: string;
   title: string;
@@ -74,6 +77,8 @@ export type Snapshot = {
   posts: SnapshotPost[];
   todos: Todo[];
   timeline: TimelineItem[];
+  /** Missing from copies made by app versions up to 0.8.0. */
+  projects?: Project[];
   analytics: { refreshedAt?: string | null; overview?: OverviewItem[]; shorts: ShortStats[] };
 };
 

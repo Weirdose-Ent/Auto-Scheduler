@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Snapshot, Todo, TodoStep } from "../snapshot";
 import { shortDate, todayKey } from "../format";
 import { changed, Editor, nameOf } from "../edit";
+import { defaultProject, inProject, ProjectPills, projectsOf, useProject } from "./Projects";
 import Sheet, { AddButton, EditIcon, Field } from "./Sheet";
 
 export default function TodoView({ snap, edit }: { snap: Snapshot; edit: Editor | null }) {
@@ -10,7 +11,10 @@ export default function TodoView({ snap, edit }: { snap: Snapshot; edit: Editor 
   const [editing, setEditing] = useState<Todo | "new" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const timeline = new Map(snap.timeline.map((t) => [t.id, t]));
-  const todos = mine && edit?.me ? snap.todos.filter((t) => t.assignee === edit.me) : snap.todos;
+  const projects = projectsOf(snap, edit);
+  const [project, setProject] = useProject(snap.group.id, projects);
+  const whose = mine && edit?.me ? snap.todos.filter((t) => t.assignee === edit.me) : snap.todos;
+  const todos = whose.filter((t) => inProject(project, t.project));
   const open = todos.filter((t) => !t.done).sort(byDue);
   const done = todos.filter((t) => t.done);
 
@@ -22,6 +26,7 @@ export default function TodoView({ snap, edit }: { snap: Snapshot; edit: Editor 
     <TodoCard
       key={t.id}
       todo={t}
+      project={project ? undefined : projects.find((p) => p.id === t.project)?.name}
       linked={t.timelineId ? timeline.get(t.timelineId)?.title : undefined}
       onTick={edit ? () => run(edit.saveTodo(t.id, { done: !t.done })) : undefined}
       onStep={edit ? (s, index) => run(edit.saveTodo(t.id, { tickStep: { index, title: s.title, done: !s.done } })) : undefined}
@@ -37,6 +42,7 @@ export default function TodoView({ snap, edit }: { snap: Snapshot; edit: Editor 
         <div className="empty">No To-Dos yet.</div>
       ) : (
         <>
+          <ProjectPills projects={projects} value={project} onChange={setProject} count={(p) => whose.filter((t) => !t.done && inProject(p, t.project)).length} />
           {edit?.me ? (
             <div className="filters" role="group" aria-label="Whose">
               <button className={mine ? "pill" : "pill on"} aria-pressed={!mine} onClick={() => setMine(false)}>Everyone</button>
@@ -45,7 +51,7 @@ export default function TodoView({ snap, edit }: { snap: Snapshot; edit: Editor 
           ) : (
             <p className="muted">{open.length} open · {done.length} done</p>
           )}
-          {open.length === 0 && <div className="empty">All clear.</div>}
+          {open.length === 0 && <div className="empty">{todos.length || !project ? "All clear." : "No To-Dos here yet."}</div>}
           {open.map(card)}
           {done.length > 0 && (
             <button className="link-btn" onClick={() => setShowDone(!showDone)}>
@@ -56,7 +62,7 @@ export default function TodoView({ snap, edit }: { snap: Snapshot; edit: Editor 
         </>
       )}
       {edit && <AddButton label="New To-Do" onClick={() => setEditing("new")} />}
-      {edit && editing && <TodoForm todo={editing === "new" ? null : editing} snap={snap} edit={edit} onClose={() => setEditing(null)} />}
+      {edit && editing && <TodoForm todo={editing === "new" ? null : editing} snap={snap} edit={edit} startIn={defaultProject(project)} onClose={() => setEditing(null)} />}
     </section>
   );
 }
@@ -65,8 +71,9 @@ function byDue(a: Todo, b: Todo) {
   return (a.due ?? "9999").localeCompare(b.due ?? "9999") || a.title.localeCompare(b.title);
 }
 
-function TodoCard({ todo, linked, onTick, onStep, onEdit }: {
+function TodoCard({ todo, project, linked, onTick, onStep, onEdit }: {
   todo: Todo;
+  project?: string;
   linked?: string;
   onTick?: () => void;
   onStep?: (s: TodoStep, index: number) => void;
@@ -92,6 +99,7 @@ function TodoCard({ todo, linked, onTick, onStep, onEdit }: {
       <div className="todo-meta">
         {todo.due && <span className={overdue ? "due overdue" : "due"}>Due {shortDate(todo.due)}</span>}
         {todo.assignee && <span>{todo.assignee}</span>}
+        {project && <span className="in-project">{project}</span>}
         {linked && <span className="linked">{linked}</span>}
       </div>
       {open && todo.notes && <p className="notes">{todo.notes}</p>}
@@ -111,7 +119,7 @@ function TodoCard({ todo, linked, onTick, onStep, onEdit }: {
   );
 }
 
-function TodoForm({ todo, snap, edit, onClose }: { todo: Todo | null; snap: Snapshot; edit: Editor; onClose: () => void }) {
+function TodoForm({ todo, snap, edit, startIn, onClose }: { todo: Todo | null; snap: Snapshot; edit: Editor; startIn: string | null; onClose: () => void }) {
   const [before] = useState(() => ({
     title: todo?.title ?? "",
     due: todo?.due?.slice(0, 10) ?? null,
@@ -120,7 +128,7 @@ function TodoForm({ todo, snap, edit, onClose }: { todo: Todo | null; snap: Snap
     notes: todo?.notes ?? "",
     steps: todo?.steps ?? [],
     timelineId: todo?.timelineId ?? null,
-    project: todo?.project ?? null,
+    project: todo ? todo.project ?? null : startIn,
   }));
   const [t, setT] = useState(before);
   const set = (patch: Partial<typeof t>) => setT((x) => ({ ...x, ...patch }));
